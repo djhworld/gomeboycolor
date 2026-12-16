@@ -119,20 +119,22 @@ func (gbc *GomeboyColor) SetAudioOutput(output func([]int16)) {
 }
 
 func (gbc *GomeboyColor) Step() {
-	cycles := 0x00
+	var machineCycles, dots int
 
 	if gbc.hDMA.IsRunning() {
 		gbc.hDMA.Step()
 	} else {
-		cycles = gbc.cpu.Step()
+		// A speed switch takes effect after the instruction that requests it.
+		speed := gbc.cpu.Speed
+		machineCycles = gbc.cpu.Step()
+		dots = machineCycles * 4 / speed
 	}
 	// The GPU and APU share the base clock.
-	gbc.apu.Step(cycles)
-	gbc.gpu.Step(cycles)
-	gbc.cpuClockAcc += cycles
+	gbc.apu.Step(dots)
+	gbc.gpu.Step(dots)
+	gbc.cpuClockAcc += dots
 
-	//these are affected by CPU speed changes
-	gbc.oamDMA.Step(cycles / gbc.cpu.Speed)
+	gbc.oamDMA.Step(machineCycles / gbc.cpu.Speed)
 
 	gbc.stepCount++
 

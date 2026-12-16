@@ -36,6 +36,7 @@ func (r *bootAudioRegisters) Write(addr types.Word, value byte) {
 }
 
 func TestBootROMTriggersBothNotes(t *testing.T) {
+	const bootFrameLimit = 400
 	rom := make([]byte, 0x8000)
 	copy(rom[0x104:0x134], BOOTROM[0xA8:0xD8])
 	for _, b := range rom[0x134:0x14D] {
@@ -50,13 +51,13 @@ func TestBootROMTriggersBothNotes(t *testing.T) {
 		t.Fatalf("load boot ROM: %v", err)
 	}
 	emulator.mmu.LoadCartridge(cart)
-	emulator.gpu.LinkScreen(make(chan *types.Screen, 240))
+	emulator.gpu.LinkScreen(make(chan *types.Screen, bootFrameLimit))
 	emulator.setupBoot()
 
 	audio := &bootAudioRegisters{Peripheral: emulator.apu}
 	emulator.mmu.ConnectPeripheral(audio, 0xFF13, 0xFF14)
 
-	for emulator.cpuClockAcc < 200*FRAME_CYCLES && emulator.inBootMode {
+	for emulator.cpuClockAcc < bootFrameLimit*FRAME_CYCLES && emulator.inBootMode {
 		emulator.Step()
 	}
 	if emulator.inBootMode {

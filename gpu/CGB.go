@@ -88,7 +88,9 @@ func (psr *CGBPaletteSpecRegister) Update(value byte) {
 }
 
 func (psr *CGBPaletteSpecRegister) Increment() {
-	psr.Update(psr.Value + 1)
+	// Only the six address bits wrap. Bit 7 keeps auto-increment enabled.
+	index := (psr.Value + 1) & 0x3F
+	psr.Update((psr.Value & 0xC0) | index)
 }
 
 /*
