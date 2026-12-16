@@ -279,7 +279,7 @@ func (mmu *GbcMMU) ReadByteFromRegister(addr types.Word) byte {
 		return mmu.dmgStatusRegister
 	case CGB_DOUBLE_SPEED_PREP_REG:
 		if mmu.RunningColorGBHardware == false {
-			log.Fatalf("%s: WARNING -> Attempting to read from %s in non-CGB mode! ROM may have unexpected behaviour (ROM is probably unsupported in non-CGB mode)", PREFIX, addr)
+			return 0xFF
 		}
 		return mmu.cgbDoubleSpeedPreparationRegister
 	case CGB_INFRARED_PORT_REG:

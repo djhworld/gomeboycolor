@@ -57,7 +57,7 @@ func TestBootROMTriggersBothNotes(t *testing.T) {
 	audio := &bootAudioRegisters{Peripheral: emulator.apu}
 	emulator.mmu.ConnectPeripheral(audio, 0xFF13, 0xFF14)
 
-	for emulator.cpuClockAcc < bootFrameLimit*FRAME_CYCLES && emulator.inBootMode {
+	for emulator.frameDots < bootFrameLimit*FRAME_CYCLES && emulator.inBootMode {
 		emulator.Step()
 	}
 	if emulator.inBootMode {

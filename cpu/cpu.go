@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/djhworld/gomeboycolor/constants"
+	"github.com/djhworld/gomeboycolor/dma"
 	"github.com/djhworld/gomeboycolor/mmu"
 	"github.com/djhworld/gomeboycolor/timer"
 	"github.com/djhworld/gomeboycolor/types"
@@ -13,6 +14,9 @@ import (
 
 const NAME = "CPU"
 const PREFIX = NAME + ":"
+
+// Use the nominal HALT duration from the Pan Docs STOP decision diagram.
+const speedSwitchPauseCycles = 0x20000 / 4
 
 //flags
 const (
@@ -103,10 +107,12 @@ type GbcCPU struct {
 	LastInstrCycle          Clock
 	mmu                     mmu.MemoryMappedUnit
 	timer                   *timer.Timer
+	oamDMA                  *dma.OAMDMA
 	PCJumped                bool
 	Halted                  bool
 	InterruptFlagBeforeHalt byte
 	Speed                   int
+	speedSwitchCycles       int
 }
 
 func NewCPU(m mmu.MemoryMappedUnit, timer *timer.Timer) *GbcCPU {
@@ -131,6 +137,7 @@ func (cpu *GbcCPU) Reset() {
 	cpu.R.H = 0
 	cpu.R.L = 0
 	cpu.Speed = 1
+	cpu.speedSwitchCycles = 0
 	cpu.CurrentInstruction = &CurrentInstruction{Instruction: Instructions[0x00], Operands: [2]byte{}}
 	cpu.InterruptsEnabled = true
 	cpu.LastInstrCycle.Reset()
@@ -226,6 +233,18 @@ func (cpu *GbcCPU) IncrementPC(by int) {
 
 func (cpu *GbcCPU) Step() int {
 	cpu.LastInstrCycle.Reset()
+	if cpu.SpeedSwitching() {
+		// An enabled interrupt wakes the CPU. The divider and DMA keep
+		// running on the new CPU clock while instruction execution waits.
+		pending := cpu.mmu.ReadByte(constants.INTERRUPT_ENABLED_FLAG_ADDR) &
+			cpu.mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+		if pending&0x1F == 0 {
+			cpu.speedSwitchCycles--
+			cpu.tick(1)
+			return cpu.LastInstrCycle.M
+		}
+		cpu.speedSwitchCycles = 0
+	}
 	var opcode byte
 
 	if !cpu.Halted {
@@ -307,10 +326,16 @@ func (cpu *GbcCPU) CheckForInterrupts() bool {
 	return false
 }
 
-//Checks to see if the CPU speed should change to double (CGB only)
+func (cpu *GbcCPU) SpeedSwitching() bool {
+	return cpu.speedSwitchCycles != 0
+}
+
+// SetCPUSpeed performs a prepared CGB speed switch.
 func (cpu *GbcCPU) SetCPUSpeed() {
 	var speedPrepRegister byte = cpu.mmu.ReadByte(mmu.CGB_DOUBLE_SPEED_PREP_REG)
-	if speedPrepRegister&0x01 == 0x01 {
+	if speedPrepRegister != 0xFF && speedPrepRegister&0x01 == 0x01 {
+		cpu.timer.Write(timer.DIV_REGISTER, 0)
+		cpu.speedSwitchCycles = speedSwitchPauseCycles
 		switch cpu.Speed {
 		case 2:
 			cpu.Speed = 1
@@ -367,6 +392,10 @@ func (cpu *GbcCPU) ReadByte(addr types.Word) byte {
 
 func (cpu *GbcCPU) WriteByte(addr types.Word, value byte) {
 	cpu.tick(1)
+	if addr == mmu.CGB_DOUBLE_SPEED_PREP_REG {
+		// Software can arm the switch through bit 0. Bit 7 reports CPU speed.
+		value = value&1 | byte(cpu.Speed-1)<<7
+	}
 	cpu.mmu.WriteByte(addr, value)
 }
 
@@ -1111,7 +1140,19 @@ func (cpu *GbcCPU) OrA_hl() {
 
 func (cpu *GbcCPU) tick(cycles int) {
 	cpu.LastInstrCycle.M += cycles
+	cpu.AdvanceClock(cycles)
+}
+
+func (cpu *GbcCPU) LinkOAMDMA(oamDMA *dma.OAMDMA) {
+	cpu.oamDMA = oamDMA
+}
+
+// AdvanceClock clocks CPU peripherals even when VRAM DMA stalls instruction execution.
+func (cpu *GbcCPU) AdvanceClock(cycles int) {
 	cpu.timer.Step(cycles)
+	if cpu.oamDMA != nil && cpu.oamDMA.IsRunning() {
+		cpu.oamDMA.Step(cycles)
+	}
 }
 
 //OR A, n

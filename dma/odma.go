@@ -9,11 +9,12 @@ import (
 const (
 	OAMDMA_NAME  string     = "OAM-DMA"
 	DMA_TRANSFER types.Word = 0xFF46
+	oamSize                 = 160
 )
 
 type OAMDMA struct {
 	running      bool
-	cycles       int
+	nextByte     types.Word
 	transferFrom types.Word
 	mmu          *mmu.GbcMMU
 }
@@ -29,15 +30,17 @@ func (o *OAMDMA) Name() string {
 	return OAMDMA_NAME
 }
 
-func (o *OAMDMA) Step(cycles int) {
-	o.cycles += cycles
-
-	if o.running {
-		if o.cycles >= 648 {
-
+// Step copies one byte per elapsed CPU M-cycle.
+func (o *OAMDMA) Step(machineCycles int) {
+	for range machineCycles {
+		if !o.running {
+			return
+		}
+		value := o.mmu.ReadByte(o.transferFrom + o.nextByte)
+		o.mmu.WriteByte(0xFE00+o.nextByte, value)
+		o.nextByte++
+		if o.nextByte == oamSize {
 			o.running = false
-			o.cycles = 0
-			o.doInstantDMATransfer(o.transferFrom, 0xFE00, 10, 16)
 		}
 	}
 }
@@ -48,6 +51,7 @@ func (o *OAMDMA) Read(address types.Word) byte {
 
 func (o *OAMDMA) Write(address types.Word, value byte) {
 	o.transferFrom = types.Word(value) << 8
+	o.nextByte = 0
 	o.running = true
 }
 
@@ -59,13 +63,7 @@ func (o *OAMDMA) IsRunning() bool {
 }
 
 func (o *OAMDMA) Reset() {
-}
-
-func (o *OAMDMA) doInstantDMATransfer(startAddress, destinationAddr types.Word, blocks, blockSize int) {
-	length := types.Word(blockSize * blocks)
-	var i types.Word = 0x0000
-	for ; i < length; i++ {
-		data := o.mmu.ReadByte(startAddress + i)
-		o.mmu.WriteByte(destinationAddr+i, data)
-	}
+	o.running = false
+	o.nextByte = 0
+	o.transferFrom = 0
 }
