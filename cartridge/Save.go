@@ -27,7 +27,7 @@ func NewSave() *Save {
 
 func (s *Save) Validate() error {
 	if s.NoOfBanks != len(s.Banks) {
-		return errors.New(fmt.Sprintf("No. of banks does (%d) NOT match number of actual banks (%d)", s.NoOfBanks, s.Banks))
+		return fmt.Errorf("save declares %d banks but contains %d", s.NoOfBanks, len(s.Banks))
 	}
 
 	return nil
@@ -99,7 +99,7 @@ func (s *Save) Load(reader io.Reader, noOfBanks int) ([][]byte, error) {
 		//decompress into byte array
 		inflatedBank, err := s.InflateBank(bank)
 		if err != nil {
-			return nil, errors.New(fmt.Sprintln("Error attempting to parse and decompress bank %d (%v), save could be corrupted!", i, err))
+			return nil, fmt.Errorf("error parsing and decompressing bank %d (%v), save could be corrupted", i, err)
 		}
 
 		//check to ensure checksum is valid against what we decompressed
@@ -131,7 +131,7 @@ func (s *Save) Save(writer io.Writer, data [][]byte) error {
 		//compress
 		bankStr, err := s.DeflateBank(bank)
 		if err != nil {
-			return errors.New(fmt.Sprintln("Error attempting to compress bank %d (%v)", i, err))
+			return fmt.Errorf("error compressing bank %d (%v)", i, err)
 		}
 
 		log.Printf("--> Storing bank %d (Compression ratio: %.1f%%)", i, 100.00-((float32(len(bankStr))/float32(len(bank)))*100))

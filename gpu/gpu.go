@@ -612,8 +612,6 @@ func (g *GPU) getCGBBackgroundTileAttrs(tilemapOffset types.Word, lineOffset typ
 	} else {
 		panic("Cannot call this function, not in color gb mode!")
 	}
-
-	return -1, nil
 }
 
 func (g *GPU) RenderSpritesOnScanline() {

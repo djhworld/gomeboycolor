@@ -36,8 +36,8 @@ func (o *OAMDMA) Step(machineCycles int) {
 		if !o.running {
 			return
 		}
-		value := o.mmu.ReadByte(o.transferFrom + o.nextByte)
-		o.mmu.WriteByte(0xFE00+o.nextByte, value)
+		value := o.mmu.ReadByteAt(o.transferFrom + o.nextByte)
+		o.mmu.WriteByteAt(0xFE00+o.nextByte, value)
 		o.nextByte++
 		if o.nextByte == oamSize {
 			o.running = false

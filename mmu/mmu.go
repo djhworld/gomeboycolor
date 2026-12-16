@@ -26,9 +26,9 @@ const (
 var ROMIsBiggerThanRegion error = errors.New("ROM is bigger than addressable region")
 
 type MemoryMappedUnit interface {
-	WriteByte(address types.Word, value byte)
+	WriteByteAt(address types.Word, value byte)
 	WriteWord(address types.Word, value types.Word)
-	ReadByte(address types.Word) byte
+	ReadByteAt(address types.Word) byte
 	ReadWord(address types.Word) types.Word
 	SetInBootMode(mode bool)
 	LoadBIOS(data []byte) (bool, error)
@@ -80,7 +80,7 @@ func (mmu *GbcMMU) PrintPeripheralMap() {
 	}
 }
 
-func (mmu *GbcMMU) WriteByte(addr types.Word, value byte) {
+func (mmu *GbcMMU) WriteByteAt(addr types.Word, value byte) {
 	//Check peripherals first
 	if p := mmu.peripheralsIO[addr]; p != nil {
 		p.Write(addr, value)
@@ -98,7 +98,7 @@ func (mmu *GbcMMU) WriteByte(addr types.Word, value byte) {
 		mmu.WriteToWorkingRAM(addr, value)
 		//copy value to shadow if within shadow range
 		if addr >= 0xC000 && addr <= 0xDDFF {
-			mmu.internalRAMShadow[addr&(0xDDFF-0xC000)] = mmu.ReadByte(addr)
+			mmu.internalRAMShadow[addr&(0xDDFF-0xC000)] = mmu.ReadByteAt(addr)
 		}
 	case addr == 0xFF01 || addr == 0xFF02:
 		//serial cable communication
@@ -121,7 +121,7 @@ func (mmu *GbcMMU) WriteByte(addr types.Word, value byte) {
 	}
 }
 
-func (mmu *GbcMMU) ReadByte(addr types.Word) byte {
+func (mmu *GbcMMU) ReadByteAt(addr types.Word) byte {
 	//Check peripherals first
 	if p := mmu.peripheralsIO[addr]; p != nil {
 		return p.Read(addr)
@@ -174,15 +174,15 @@ func (mmu *GbcMMU) ReadByte(addr types.Word) byte {
 }
 
 func (mmu *GbcMMU) ReadWord(addr types.Word) types.Word {
-	var b1 byte = mmu.ReadByte(addr)
-	var b2 byte = mmu.ReadByte(addr + 1)
+	var b1 byte = mmu.ReadByteAt(addr)
+	var b2 byte = mmu.ReadByteAt(addr + 1)
 	return types.Word(utils.JoinBytes(b1, b2))
 }
 
 func (mmu *GbcMMU) WriteWord(addr types.Word, value types.Word) {
 	b1, b2 := utils.SplitIntoBytes(uint16(value))
-	mmu.WriteByte(addr, b1)
-	mmu.WriteByte(addr+1, b2)
+	mmu.WriteByteAt(addr, b1)
+	mmu.WriteByteAt(addr+1, b2)
 }
 
 //When the MMU is in boot mode, the area below 0x0100 is reserved for the BIOS
@@ -353,16 +353,16 @@ func (mmu *GbcMMU) ReadFromWorkingRAM(addr types.Word) byte {
 
 //USE SHARED CONSTANTS FOR FLAGS AND STUFF TOO - for reuse in the CPU
 func (mmu *GbcMMU) RequestInterrupt(interrupt byte) {
-	oldVal := mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+	oldVal := mmu.ReadByteAt(constants.INTERRUPT_FLAG_ADDR)
 	switch interrupt {
 	case constants.V_BLANK_IRQ:
-		mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.V_BLANK_IRQ)
+		mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.V_BLANK_IRQ)
 	case constants.LCD_IRQ:
-		mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.LCD_IRQ)
+		mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.LCD_IRQ)
 	case constants.TIMER_OVERFLOW_IRQ:
-		mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.TIMER_OVERFLOW_IRQ)
+		mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.TIMER_OVERFLOW_IRQ)
 	case constants.JOYP_HILO_IRQ:
-		mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.JOYP_HILO_IRQ)
+		mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, oldVal|constants.JOYP_HILO_IRQ)
 	default:
 		log.Println(PREFIX, "WARNING - interrupt", interrupt, "is currently unimplemented")
 	}

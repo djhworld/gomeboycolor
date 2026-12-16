@@ -236,8 +236,8 @@ func (cpu *GbcCPU) Step() int {
 	if cpu.SpeedSwitching() {
 		// An enabled interrupt wakes the CPU. The divider and DMA keep
 		// running on the new CPU clock while instruction execution waits.
-		pending := cpu.mmu.ReadByte(constants.INTERRUPT_ENABLED_FLAG_ADDR) &
-			cpu.mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+		pending := cpu.mmu.ReadByteAt(constants.INTERRUPT_ENABLED_FLAG_ADDR) &
+			cpu.mmu.ReadByteAt(constants.INTERRUPT_FLAG_ADDR)
 		if pending&0x1F == 0 {
 			cpu.speedSwitchCycles--
 			cpu.tick(1)
@@ -249,11 +249,11 @@ func (cpu *GbcCPU) Step() int {
 
 	if !cpu.Halted {
 		cpu.CheckForInterrupts()
-		opcode = cpu.ReadByte(cpu.PC)
+		opcode = cpu.ReadByteAt(cpu.PC)
 
 		if opcode == 0xCB {
 			cpu.IncrementPC(1)
-			opcode = cpu.ReadByte(cpu.PC)
+			opcode = cpu.ReadByteAt(cpu.PC)
 			cpu.Compile(InstructionsCB[opcode])
 		} else {
 			cpu.Compile(Instructions[opcode])
@@ -269,7 +269,7 @@ func (cpu *GbcCPU) Step() int {
 
 		cpu.PCJumped = false
 	} else {
-		iflagnow := cpu.mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+		iflagnow := cpu.mmu.ReadByteAt(constants.INTERRUPT_FLAG_ADDR)
 
 		//if IF flag has changed then the cpu should resume...
 		if cpu.InterruptFlagBeforeHalt != iflagnow {
@@ -285,32 +285,32 @@ func (cpu *GbcCPU) Step() int {
 
 func (cpu *GbcCPU) CheckForInterrupts() bool {
 	if cpu.InterruptsEnabled {
-		var ie byte = cpu.mmu.ReadByte(constants.INTERRUPT_ENABLED_FLAG_ADDR)
-		var iflag byte = cpu.mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+		var ie byte = cpu.mmu.ReadByteAt(constants.INTERRUPT_ENABLED_FLAG_ADDR)
+		var iflag byte = cpu.mmu.ReadByteAt(constants.INTERRUPT_FLAG_ADDR)
 		var interrupt byte = iflag & ie
 		if interrupt != 0x00 {
 			switch {
 			case interrupt&constants.V_BLANK_IRQ == constants.V_BLANK_IRQ:
-				cpu.mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, iflag&0xFE)
+				cpu.mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, iflag&0xFE)
 				cpu.pushWordToStack(cpu.PC)
 				cpu.PC = types.Word(constants.V_BLANK_IR_ADDR)
 				cpu.InterruptsEnabled = false
 				return true
 			case interrupt&constants.LCD_IRQ == constants.LCD_IRQ:
-				cpu.mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, iflag&0xFD)
+				cpu.mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, iflag&0xFD)
 				cpu.pushWordToStack(cpu.PC)
 				cpu.PC = types.Word(constants.LCD_IR_ADDR)
 				cpu.InterruptsEnabled = false
 				return true
 			case interrupt&constants.TIMER_OVERFLOW_IRQ == constants.TIMER_OVERFLOW_IRQ:
-				cpu.mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, iflag&0xFB)
+				cpu.mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, iflag&0xFB)
 				cpu.pushWordToStack(cpu.PC)
 				cpu.PC = types.Word(constants.TIMER_OVERFLOW_IR_ADDR)
 				cpu.InterruptsEnabled = false
 				return true
 			case interrupt&constants.JOYP_HILO_IRQ == constants.JOYP_HILO_IRQ:
 				log.Println("JOYP!")
-				cpu.mmu.WriteByte(constants.INTERRUPT_FLAG_ADDR, iflag&0xEF)
+				cpu.mmu.WriteByteAt(constants.INTERRUPT_FLAG_ADDR, iflag&0xEF)
 				cpu.pushWordToStack(cpu.PC)
 				cpu.PC = types.Word(constants.JOYP_HILO_IR_ADDR)
 				cpu.InterruptsEnabled = false
@@ -332,17 +332,17 @@ func (cpu *GbcCPU) SpeedSwitching() bool {
 
 // SetCPUSpeed performs a prepared CGB speed switch.
 func (cpu *GbcCPU) SetCPUSpeed() {
-	var speedPrepRegister byte = cpu.mmu.ReadByte(mmu.CGB_DOUBLE_SPEED_PREP_REG)
+	var speedPrepRegister byte = cpu.mmu.ReadByteAt(mmu.CGB_DOUBLE_SPEED_PREP_REG)
 	if speedPrepRegister != 0xFF && speedPrepRegister&0x01 == 0x01 {
 		cpu.timer.Write(timer.DIV_REGISTER, 0)
 		cpu.speedSwitchCycles = speedSwitchPauseCycles
 		switch cpu.Speed {
 		case 2:
 			cpu.Speed = 1
-			cpu.mmu.WriteByte(mmu.CGB_DOUBLE_SPEED_PREP_REG, 0x00)
+			cpu.mmu.WriteByteAt(mmu.CGB_DOUBLE_SPEED_PREP_REG, 0x00)
 		case 1:
 			cpu.Speed = 2
-			cpu.mmu.WriteByte(mmu.CGB_DOUBLE_SPEED_PREP_REG, 0x80)
+			cpu.mmu.WriteByteAt(mmu.CGB_DOUBLE_SPEED_PREP_REG, 0x80)
 		default:
 			panic(fmt.Sprint("Unsupported CPU speed ", cpu.Speed, " this should not happen!"))
 		}
@@ -354,16 +354,16 @@ func (cpu *GbcCPU) Compile(instruction *Instruction) {
 	cpu.CurrentInstruction.Instruction = instruction
 	switch instruction.OperandsSize {
 	case 1:
-		cpu.CurrentInstruction.Operands[0] = cpu.ReadByte(cpu.PC + 1)
+		cpu.CurrentInstruction.Operands[0] = cpu.ReadByteAt(cpu.PC + 1)
 	case 2:
-		cpu.CurrentInstruction.Operands[0] = cpu.ReadByte(cpu.PC + 1)
-		cpu.CurrentInstruction.Operands[1] = cpu.ReadByte(cpu.PC + 2)
+		cpu.CurrentInstruction.Operands[0] = cpu.ReadByteAt(cpu.PC + 1)
+		cpu.CurrentInstruction.Operands[1] = cpu.ReadByteAt(cpu.PC + 2)
 	}
 }
 
 func (cpu *GbcCPU) pushByteToStack(b byte) {
 	cpu.SP--
-	cpu.WriteByte(cpu.SP, b)
+	cpu.WriteByteAt(cpu.SP, b)
 }
 
 func (cpu *GbcCPU) pushWordToStack(word types.Word) {
@@ -373,7 +373,7 @@ func (cpu *GbcCPU) pushWordToStack(word types.Word) {
 }
 
 func (cpu *GbcCPU) popByteFromStack() byte {
-	var b byte = cpu.ReadByte(cpu.SP)
+	var b byte = cpu.ReadByteAt(cpu.SP)
 	cpu.SP++
 	return b
 }
@@ -385,18 +385,18 @@ func (cpu *GbcCPU) popWordFromStack() types.Word {
 	return types.Word(utils.JoinBytes(hs, ls))
 }
 
-func (cpu *GbcCPU) ReadByte(addr types.Word) byte {
+func (cpu *GbcCPU) ReadByteAt(addr types.Word) byte {
 	cpu.tick(1)
-	return cpu.mmu.ReadByte(addr)
+	return cpu.mmu.ReadByteAt(addr)
 }
 
-func (cpu *GbcCPU) WriteByte(addr types.Word, value byte) {
+func (cpu *GbcCPU) WriteByteAt(addr types.Word, value byte) {
 	cpu.tick(1)
 	if addr == mmu.CGB_DOUBLE_SPEED_PREP_REG {
 		// Software can arm the switch through bit 0. Bit 7 reports CPU speed.
 		value = value&1 | byte(cpu.Speed-1)<<7
 	}
-	cpu.mmu.WriteByte(addr, value)
+	cpu.mmu.WriteByteAt(addr, value)
 }
 
 // INSTRUCTION HELPERS
@@ -634,7 +634,7 @@ func (cpu *GbcCPU) NOP() {
 //Halt CPU
 func (cpu *GbcCPU) HALT() {
 	//get and store the state of the IF FLAG now so we know when it changes
-	cpu.InterruptFlagBeforeHalt = cpu.mmu.ReadByte(constants.INTERRUPT_FLAG_ADDR)
+	cpu.InterruptFlagBeforeHalt = cpu.mmu.ReadByteAt(constants.INTERRUPT_FLAG_ADDR)
 	cpu.Halted = true
 }
 
@@ -673,14 +673,14 @@ func (cpu *GbcCPU) LDrr(r1 *byte, r2 *byte) {
 //Load value from register (r) into memory address located at register pair (RR)
 func (cpu *GbcCPU) LDrr_r(hs *byte, ls *byte, r *byte) {
 	var RR types.Word = types.Word(utils.JoinBytes(*hs, *ls))
-	cpu.WriteByte(RR, *r)
+	cpu.WriteByteAt(RR, *r)
 }
 
 //LD r, rr
 //Load value from memory address located in register pair (RR) into register (r)
 func (cpu *GbcCPU) LDr_rr(hs *byte, ls *byte, r *byte) {
 	var RR types.Word = types.Word(utils.JoinBytes(*hs, *ls))
-	*r = cpu.ReadByte(RR)
+	*r = cpu.ReadByteAt(RR)
 }
 
 //LD nn,r
@@ -689,7 +689,7 @@ func (cpu *GbcCPU) LDnn_r(r *byte) {
 	var ls byte = cpu.CurrentInstruction.Operands[0]
 	var hs byte = cpu.CurrentInstruction.Operands[1]
 	var resultAddr types.Word = types.Word(utils.JoinBytes(hs, ls))
-	cpu.WriteByte(resultAddr, *r)
+	cpu.WriteByteAt(resultAddr, *r)
 }
 
 //LD r, nn
@@ -698,7 +698,7 @@ func (cpu *GbcCPU) LDr_nn(r *byte) {
 	var ls byte = cpu.CurrentInstruction.Operands[0]
 	var hs byte = cpu.CurrentInstruction.Operands[1]
 	var nn types.Word = types.Word(utils.JoinBytes(hs, ls))
-	*r = cpu.ReadByte(nn)
+	*r = cpu.ReadByteAt(nn)
 }
 
 //LD (HL),n
@@ -706,28 +706,28 @@ func (cpu *GbcCPU) LDr_nn(r *byte) {
 func (cpu *GbcCPU) LDhl_n() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
 	var value byte = cpu.CurrentInstruction.Operands[0]
-	cpu.WriteByte(HL, value)
+	cpu.WriteByteAt(HL, value)
 }
 
 //LD r,(C)
 //Load the value from memory addressed 0xFF00 + value in register C. Store it in register (r)
 func (cpu *GbcCPU) LDr_ffplusc(r *byte) {
 	var valueAddr types.Word = 0xFF00 + types.Word(cpu.R.C)
-	*r = cpu.ReadByte(valueAddr)
+	*r = cpu.ReadByteAt(valueAddr)
 }
 
 //LD (C),r
 //Load the value from register (r) and store it in memory addressed 0xFF00 + value in register C.
 func (cpu *GbcCPU) LDffplusc_r(r *byte) {
 	var valueAddr types.Word = 0xFF00 + types.Word(cpu.R.C)
-	cpu.WriteByte(valueAddr, *r)
+	cpu.WriteByteAt(valueAddr, *r)
 }
 
 //LDD r, (HL)
 //Load the value from memory addressed in register pair (HL) and store it in register R. Decrement the HL registers
 func (cpu *GbcCPU) LDDr_hl(r *byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	*r = cpu.ReadByte(HL)
+	*r = cpu.ReadByteAt(HL)
 
 	HL -= 1
 
@@ -738,7 +738,7 @@ func (cpu *GbcCPU) LDDr_hl(r *byte) {
 //Load the value in register (r) and store in memory addressed in register pair (HL). Decrement the HL registers
 func (cpu *GbcCPU) LDDhl_r(r *byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	cpu.WriteByte(HL, *r)
+	cpu.WriteByteAt(HL, *r)
 
 	HL -= 1
 
@@ -749,7 +749,7 @@ func (cpu *GbcCPU) LDDhl_r(r *byte) {
 //Load the value from memory addressed in register pair (HL) and store it in register R. Increment the HL registers
 func (cpu *GbcCPU) LDIr_hl(r *byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	*r = cpu.ReadByte(HL)
+	*r = cpu.ReadByteAt(HL)
 
 	HL += 1
 
@@ -760,7 +760,7 @@ func (cpu *GbcCPU) LDIr_hl(r *byte) {
 //Load the value in register (r) and store in memory addressed in register pair (HL). Increment the HL registers
 func (cpu *GbcCPU) LDIhl_r(r *byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	cpu.WriteByte(HL, *r)
+	cpu.WriteByteAt(HL, *r)
 
 	HL += 1
 
@@ -770,14 +770,14 @@ func (cpu *GbcCPU) LDIhl_r(r *byte) {
 //LDH n, r
 func (cpu *GbcCPU) LDHn_r(r *byte) {
 	var n byte = cpu.CurrentInstruction.Operands[0]
-	cpu.WriteByte(types.Word(0xFF00)+types.Word(n), *r)
+	cpu.WriteByteAt(types.Word(0xFF00)+types.Word(n), *r)
 }
 
 //LDH r, n
 //Load value (n) in register (r) and store it in memory address FF00+PC. Increment PC by 1
 func (cpu *GbcCPU) LDHr_n(r *byte) {
 	var n byte = cpu.CurrentInstruction.Operands[0]
-	*r = cpu.ReadByte((types.Word(0xFF00) + types.Word(n)))
+	*r = cpu.ReadByteAt((types.Word(0xFF00) + types.Word(n)))
 }
 
 //LD n, nn
@@ -804,8 +804,8 @@ func (cpu *GbcCPU) LDnn_SP() {
 	var hs byte = cpu.CurrentInstruction.Operands[1]
 	var addr types.Word = types.Word(utils.JoinBytes(hs, ls))
 
-	cpu.WriteByte(addr+1, byte(cpu.SP&0xFF00>>8))
-	cpu.WriteByte(addr, byte(cpu.SP&0x00FF))
+	cpu.WriteByteAt(addr+1, byte(cpu.SP&0xFF00>>8))
+	cpu.WriteByteAt(addr, byte(cpu.SP&0x00FF))
 }
 
 //LD SP, rr
@@ -880,7 +880,7 @@ func (cpu *GbcCPU) AddA_r(r *byte) {
 //Add the value in memory addressed in register pair (HL) to register A
 func (cpu *GbcCPU) AddA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 
 	cpu.R.A = cpu.addBytes(cpu.R.A, value)
 }
@@ -925,7 +925,7 @@ func (cpu *GbcCPU) AddCA_r(r *byte) {
 //ADDC A,(HL)
 func (cpu *GbcCPU) AddCA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var hlValue byte = cpu.ReadByte(HL)
+	var hlValue byte = cpu.ReadByteAt(HL)
 
 	var carry int = 0
 	if cpu.IsFlagSet(C) {
@@ -994,7 +994,7 @@ func (cpu *GbcCPU) SubA_r(r *byte) {
 //SUB A,hl
 func (cpu *GbcCPU) SubA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 
 	cpu.R.A = cpu.subBytes(cpu.R.A, value)
 }
@@ -1039,7 +1039,7 @@ func (cpu *GbcCPU) SubAC_r(r *byte) {
 //SBC A, (HL)
 func (cpu *GbcCPU) SubAC_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 
 	var un int = int(value) & 0xff
 	var tmpa int = int(cpu.R.A) & 0xff
@@ -1116,7 +1116,7 @@ func (cpu *GbcCPU) AndA_r(r *byte) {
 //AND A, (HL)
 func (cpu *GbcCPU) AndA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	cpu.R.A = cpu.andBytes(cpu.R.A, value)
 }
 
@@ -1134,7 +1134,7 @@ func (cpu *GbcCPU) OrA_r(r *byte) {
 //OR A, (HL)
 func (cpu *GbcCPU) OrA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	cpu.R.A = cpu.orBytes(cpu.R.A, value)
 }
 
@@ -1169,7 +1169,7 @@ func (cpu *GbcCPU) XorA_r(r *byte) {
 //XOR A, (HL)
 func (cpu *GbcCPU) XorA_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	cpu.R.A = cpu.xorBytes(cpu.R.A, value)
 }
 
@@ -1187,7 +1187,7 @@ func (cpu *GbcCPU) CPA_r(r *byte) {
 //CP A, (HL)
 func (cpu *GbcCPU) CPA_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var hlValue byte = cpu.ReadByte(hlAddr)
+	var hlValue byte = cpu.ReadByteAt(hlAddr)
 	cpu.subBytes(cpu.R.A, hlValue)
 }
 
@@ -1205,9 +1205,9 @@ func (cpu *GbcCPU) Inc_r(r *byte) {
 //INC (HL)
 func (cpu *GbcCPU) Inc_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var hlValue byte = cpu.ReadByte(hlAddr)
+	var hlValue byte = cpu.ReadByteAt(hlAddr)
 	var result byte = cpu.incByte(hlValue)
-	cpu.WriteByte(hlAddr, result)
+	cpu.WriteByteAt(hlAddr, result)
 }
 
 //DEC r
@@ -1218,9 +1218,9 @@ func (cpu *GbcCPU) Dec_r(r *byte) {
 //DEC (HL)
 func (cpu *GbcCPU) Dec_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var hlValue byte = cpu.ReadByte(hlAddr)
+	var hlValue byte = cpu.ReadByteAt(hlAddr)
 	var result byte = cpu.decByte(hlValue)
-	cpu.WriteByte(hlAddr, result)
+	cpu.WriteByteAt(hlAddr, result)
 }
 
 // --------------- 16 bit operations ---------------
@@ -1382,9 +1382,9 @@ func (cpu *GbcCPU) Swap_r(r *byte) {
 //SWAP (HL)
 func (cpu *GbcCPU) Swap_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var hlValue byte = cpu.ReadByte(hlAddr)
+	var hlValue byte = cpu.ReadByteAt(hlAddr)
 	var result = cpu.swapByte(hlValue)
-	cpu.WriteByte(hlAddr, result)
+	cpu.WriteByteAt(hlAddr, result)
 }
 
 //RLCA
@@ -1476,7 +1476,7 @@ func (cpu *GbcCPU) Rlc_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
 
 	cpu.tick(1)
-	var hlValue byte = cpu.mmu.ReadByte(hlAddr)
+	var hlValue byte = cpu.mmu.ReadByteAt(hlAddr)
 	cpu.tick(1)
 
 	var bit7 bool = false
@@ -1504,7 +1504,7 @@ func (cpu *GbcCPU) Rlc_hl() {
 	cpu.ResetFlag(N)
 	cpu.ResetFlag(H)
 
-	cpu.mmu.WriteByte(hlAddr, calculation)
+	cpu.mmu.WriteByteAt(hlAddr, calculation)
 }
 
 //RL r
@@ -1543,7 +1543,7 @@ func (cpu *GbcCPU) Rl_r(r *byte) {
 //RL (HL)
 func (cpu *GbcCPU) Rl_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 
 	var bit7 bool = false
 	var calculation byte = value
@@ -1572,7 +1572,7 @@ func (cpu *GbcCPU) Rl_hl() {
 
 	cpu.ResetFlag(N)
 	cpu.ResetFlag(H)
-	cpu.WriteByte(HL, calculation)
+	cpu.WriteByteAt(HL, calculation)
 }
 
 //RRCA
@@ -1663,7 +1663,7 @@ func (cpu *GbcCPU) Rrc_hl() {
 	var hlAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
 
 	cpu.tick(1)
-	var hlValue byte = cpu.mmu.ReadByte(hlAddr)
+	var hlValue byte = cpu.mmu.ReadByteAt(hlAddr)
 	cpu.tick(1)
 	var bit0 bool = false
 
@@ -1690,7 +1690,7 @@ func (cpu *GbcCPU) Rrc_hl() {
 	cpu.ResetFlag(N)
 	cpu.ResetFlag(H)
 
-	cpu.mmu.WriteByte(hlAddr, calculation)
+	cpu.mmu.WriteByteAt(hlAddr, calculation)
 }
 
 //RR r
@@ -1729,7 +1729,7 @@ func (cpu *GbcCPU) Rr_r(r *byte) {
 //RR (HL)
 func (cpu *GbcCPU) Rr_hl() {
 	var HLAddr types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HLAddr)
+	var value byte = cpu.ReadByteAt(HLAddr)
 
 	var bit0 bool = false
 	var calculation byte = value
@@ -1758,7 +1758,7 @@ func (cpu *GbcCPU) Rr_hl() {
 
 	cpu.ResetFlag(N)
 	cpu.ResetFlag(H)
-	cpu.WriteByte(HLAddr, calculation)
+	cpu.WriteByteAt(HLAddr, calculation)
 }
 
 //SLA r
@@ -1793,7 +1793,7 @@ func (cpu *GbcCPU) Sla_r(r *byte) {
 //SLA (HL)
 func (cpu *GbcCPU) Sla_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	var calculation byte = value
 	var bit7 bool = false
 
@@ -1818,7 +1818,7 @@ func (cpu *GbcCPU) Sla_hl() {
 		cpu.ResetFlag(C)
 	}
 
-	cpu.WriteByte(HL, calculation)
+	cpu.WriteByteAt(HL, calculation)
 }
 
 //SRA r
@@ -1853,7 +1853,7 @@ func (cpu *GbcCPU) Sra_r(r *byte) {
 //SRA (HL)
 func (cpu *GbcCPU) Sra_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	var calculation byte = value
 	var bit0 bool = false
 
@@ -1878,7 +1878,7 @@ func (cpu *GbcCPU) Sra_hl() {
 		cpu.ResetFlag(C)
 	}
 
-	cpu.WriteByte(HL, calculation)
+	cpu.WriteByteAt(HL, calculation)
 }
 
 //SRL r
@@ -1913,7 +1913,7 @@ func (cpu *GbcCPU) Srl_r(r *byte) {
 //SRL (HL)
 func (cpu *GbcCPU) Srl_hl() {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	var calculation byte = value
 	var bit0 bool = false
 
@@ -1938,7 +1938,7 @@ func (cpu *GbcCPU) Srl_hl() {
 		cpu.ResetFlag(C)
 	}
 
-	cpu.WriteByte(HL, calculation)
+	cpu.WriteByteAt(HL, calculation)
 }
 
 //BIT b, r
@@ -1949,7 +1949,7 @@ func (cpu *GbcCPU) Bitb_r(b byte, r *byte) {
 //BIT b,(HL)
 func (cpu *GbcCPU) Bitb_hl(b byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var value byte = cpu.ReadByte(HL)
+	var value byte = cpu.ReadByteAt(HL)
 	cpu.bitTest(b, value)
 }
 
@@ -1961,10 +1961,10 @@ func (cpu *GbcCPU) Setb_r(b byte, r *byte) {
 // SET b, (HL)
 func (cpu *GbcCPU) Setb_hl(b byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var HLValue byte = cpu.ReadByte(HL)
+	var HLValue byte = cpu.ReadByteAt(HL)
 	var result byte = cpu.setBit(b, HLValue)
 
-	cpu.WriteByte(HL, result)
+	cpu.WriteByteAt(HL, result)
 }
 
 // RES b, r
@@ -1975,10 +1975,10 @@ func (cpu *GbcCPU) Resb_r(b byte, r *byte) {
 // RES b, (HL)
 func (cpu *GbcCPU) Resb_hl(b byte) {
 	var HL types.Word = types.Word(utils.JoinBytes(cpu.R.H, cpu.R.L))
-	var HLValue byte = cpu.ReadByte(HL)
+	var HLValue byte = cpu.ReadByteAt(HL)
 	var result byte = cpu.resetBit(b, HLValue)
 
-	cpu.WriteByte(HL, result)
+	cpu.WriteByteAt(HL, result)
 }
 
 //JP nn

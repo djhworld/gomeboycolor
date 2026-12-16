@@ -387,14 +387,14 @@ func setupCPU(flags *FlagState) *GbcCPU {
 
 func RunCBInstrAndAssertTimings(instr byte, flagState *FlagState, expectedTiming int, t *testing.T) {
 	c := setupCPU(flagState)
-	c.WriteByte(c.PC, 0xCB)
-	c.WriteByte(c.PC+1, instr)
+	c.WriteByteAt(c.PC, 0xCB)
+	c.WriteByteAt(c.PC+1, instr)
 	assertTimings(c, t, instr, expectedTiming, true)
 }
 
 func RunInstrAndAssertTimings(instr byte, flagState *FlagState, expectedTiming int, t *testing.T) {
 	c := setupCPU(flagState)
-	c.WriteByte(c.PC, instr)
+	c.WriteByteAt(c.PC, instr)
 	assertTimings(c, t, instr, expectedTiming, false)
 }
 
@@ -408,7 +408,7 @@ func NewMockMMU() *MockMMU {
 	return m
 }
 
-func (m *MockMMU) WriteByte(address types.Word, value byte) {
+func (m *MockMMU) WriteByteAt(address types.Word, value byte) {
 	m.memory[address] = value
 }
 
@@ -417,7 +417,7 @@ func (m *MockMMU) WriteWord(address types.Word, value types.Word) {
 	m.memory[address+1] = byte(value & 0x00FF)
 }
 
-func (m *MockMMU) ReadByte(address types.Word) byte {
+func (m *MockMMU) ReadByteAt(address types.Word) byte {
 	return m.memory[address]
 }
 
