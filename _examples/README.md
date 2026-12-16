@@ -33,6 +33,16 @@ until you release them, including when you hold multiple keys. Terminals that
 send only key presses rely on auto-repeat, so you may feel a gap before repeat
 starts.
 
+## Battery saves
+
+Battery-backed cartridge RAM is loaded when you open a ROM and written when
+you press `Esc` to quit. Saves use the cartridge ID as the `.sav` filename.
+
+- macOS uses `~/Library/Application Support/gomeboycolor/saves/`.
+- Linux uses `$XDG_DATA_HOME/gomeboycolor/saves/`, with
+  `~/.local/share/gomeboycolor/saves/` as the default.
+- Windows uses `%AppData%\gomeboycolor\saves\`.
+
 ## Overview of files
 
 ### terminal\_io.go
@@ -45,9 +55,9 @@ In this particular case we are rendering to the terminal.
 
 Streams the emulator's stereo PCM to `ffplay` for local playback.
 
-### noop\_store.go
+### file\_store.go
 
-Sets up a no-op battery save store. You can change this to write to a filesystem or other storage medium, but for this example it just does nothing.
+Opens and replaces battery save files in the platform's per-user data directory.
 
 ### main.go
 

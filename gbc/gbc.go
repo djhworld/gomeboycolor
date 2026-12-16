@@ -2,7 +2,10 @@ package gbc
 
 import (
 	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"strings"
@@ -77,10 +80,12 @@ func Init(cart *cartridge.Cartridge, saveStore saves.Store, conf *config.Config,
 	r, err := gbc.saveStore.Open(cart.ID)
 	if err == nil {
 		gbc.mmu.LoadCartridgeRam(r)
-	} else {
-		log.Printf("Could not load a save state for: %s (%v)", cart.ID, err)
+		if err := r.Close(); err != nil {
+			log.Printf("Could not close the battery save for %s: %v", cart.ID, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("Could not open the battery save for %s: %v", cart.ID, err)
 	}
-	defer r.Close()
 
 	gbc.gpu.LinkScreen(gbc.io.GetScreenOutputChannel())
 
@@ -307,11 +312,23 @@ func (gbc *GomeboyColor) setupWithoutBoot() {
 }
 
 func (gbc *GomeboyColor) onClose() {
-	//TODO need to figure this bit out (handle errors?)
-	w, _ := gbc.saveStore.Create(gbc.cart.ID)
-	defer w.Close()
-	gbc.mmu.SaveCartridgeRam(w)
+	if err := gbc.saveBatteryRAM(); err != nil {
+		log.Printf("Could not write the battery save for %s: %v", gbc.cart.ID, err)
+	}
 	gbc.stopped = true
+}
+
+func (gbc *GomeboyColor) saveBatteryRAM() error {
+	var data bytes.Buffer
+	if err := gbc.cart.SaveRam(&data); err != nil || data.Len() == 0 {
+		return err
+	}
+	w, err := gbc.saveStore.Create(gbc.cart.ID)
+	if err != nil {
+		return err
+	}
+	_, writeErr := data.WriteTo(w)
+	return errors.Join(writeErr, w.Close())
 }
 
 func (gbc *GomeboyColor) pause() {
