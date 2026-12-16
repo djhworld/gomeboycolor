@@ -91,7 +91,7 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 
 // Read input on the emulation goroutine so joypad updates and interrupts are
 // applied before the CPU runs the next frame.
-func (i *TerminalIO) updateButtons(now time.Time) {
+func (i *TerminalIO) updateButtons(now time.Time) (quit bool) {
 	for key, button := range i.heldButtons {
 		if !button.releaseAt.IsZero() && !now.Before(button.releaseAt) {
 			i.KeyHandler.KeyUp(key)
@@ -107,11 +107,7 @@ func (i *TerminalIO) updateButtons(now time.Time) {
 		switch event := (<-i.keyEvents).(type) {
 		case *tcell.EventKey:
 			if event.Key() == tcell.KeyEscape && event.Pressed() {
-				select {
-				case i.StopChannel <- 1:
-				default:
-				}
-				return
+				return true
 			}
 			i.updateButton(event, now)
 		case *tcell.EventFocus:
@@ -123,6 +119,7 @@ func (i *TerminalIO) updateButtons(now time.Time) {
 			}
 		}
 	}
+	return false
 }
 
 func (i *TerminalIO) updateButton(event *tcell.EventKey, now time.Time) {

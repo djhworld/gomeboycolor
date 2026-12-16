@@ -21,7 +21,7 @@ type terminalAudio struct {
 	err    error
 }
 
-func startTerminalAudio(stop chan<- int) (*terminalAudio, error) {
+func startTerminalAudio() (*terminalAudio, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	player := exec.CommandContext(ctx, "ffplay", "-nodisp", "-autoexit", "-loglevel", "error",
 		"-f", "s16le", "-sample_rate", strconv.Itoa(apu.SampleRate), "-ch_layout", "stereo",
@@ -53,10 +53,6 @@ func startTerminalAudio(stop chan<- int) (*terminalAudio, error) {
 		} else {
 			audio.err = fmt.Errorf("ffplay stopped unexpectedly")
 		}
-		select {
-		case stop <- 1:
-		default:
-		}
 	}()
 	return audio, nil
 }
@@ -67,7 +63,7 @@ func (a *terminalAudio) writeSamples(samples []int16) {
 		a.pcm = binary.LittleEndian.AppendUint16(a.pcm, uint16(sample))
 	}
 	// The pipe provides backpressure if playback falls behind. If ffplay exits,
-	// the waiting goroutine reports the error and stops the terminal loop.
+	// the frame runner sees audio.done and shuts down between frames.
 	_, _ = a.input.Write(a.pcm)
 }
 

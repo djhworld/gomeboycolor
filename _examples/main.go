@@ -47,6 +47,10 @@ func run(romFile string, sound bool) (runErr error) {
 	if err != nil {
 		return err
 	}
+	store, err := newFileStore()
+	if err != nil {
+		return err
+	}
 
 	runFrame := func(frame func()) { frame() }
 	if sound {
@@ -58,15 +62,17 @@ func run(romFile string, sound bool) (runErr error) {
 
 	ioHandler := NewTerminalIO(conf.FrameRateLock, conf.Headless, conf.DisplayFPS)
 	var audio *terminalAudio
+	var audioDone <-chan struct{}
 	if sound {
-		audio, err = startTerminalAudio(ioHandler.StopChannel)
+		audio, err = startTerminalAudio()
 		if err != nil {
 			return err
 		}
+		audioDone = audio.done
 		defer func() { runErr = errors.Join(runErr, audio.close()) }()
 	}
 
-	emulator, err := gbc.Init(cart, NewNoopStore(), conf, ioHandler)
+	emulator, err := gbc.Init(cart, store, conf, ioHandler)
 	if err != nil {
 		return err
 	}
@@ -74,13 +80,31 @@ func run(romFile string, sound bool) (runErr error) {
 		emulator.SetAudioOutput(audio.writeSamples)
 	}
 
-	go emulator.Run(func(frame func()) {
-		runFrame(func() {
-			ioHandler.updateButtons(time.Now())
-			frame()
+	ioDone := make(chan struct{})
+	emulationDone := make(chan struct{})
+	go func() {
+		defer close(emulationDone)
+		emulator.Run(func(frame func()) {
+			runFrame(func() {
+				quit := ioHandler.updateButtons(time.Now())
+				select {
+				case <-audioDone:
+					quit = true
+				default:
+				}
+				if quit {
+					// Let the I/O loop save cartridge RAM between frames.
+					ioHandler.StopChannel <- 1
+					<-ioDone
+					return
+				}
+				frame()
+			})
 		})
-	})
+	}()
 	emulator.RunIO()
+	close(ioDone)
+	<-emulationDone
 	return nil
 }
 
