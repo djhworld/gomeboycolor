@@ -35,7 +35,7 @@ See the [\_examples](https://github.com/djhworld/gomeboycolor/tree/master/_examp
   * ✅ blargg CPU tests pass
   * ✅ blargg memory timing tests pass
 * ✅ Supports battery saves for ROMS that allow you to save state
-* ❌ Audio is NOT implemented right now
+* ✅ Stereo audio from the two pulse channels, wave channel, and noise channel in frontends with audio output
 * ⚠️  Does not support RTC clock on MBC3 (although games can still be played)
 
 

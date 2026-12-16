@@ -1,47 +1,112 @@
-/**
- * Just a place holder for now
- * User: danielharper
- * Date: 28/02/2013
- * Time: 21:26
- */
 package apu
 
-import (
-	"log"
+import "github.com/djhworld/gomeboycolor/components"
 
-	"github.com/djhworld/gomeboycolor/components"
-	"github.com/djhworld/gomeboycolor/types"
+const (
+	ClockRate  = 4194304
+	SampleRate = 48000
+
+	frameSequencerPeriod = ClockRate / 512
+	samplesPerBuffer     = 256 * 2 // 256 interleaved stereo frames
 )
 
 type APU struct {
-	mem [0x41]byte
+	registers [registerCount]byte
+	waveRAM   [16]byte
+	powered   bool
+
+	pulse1 pulseChannel
+	pulse2 pulseChannel
+	wave   waveChannel
+	noise  noiseChannel
+	sweep  frequencySweep
+
+	frameStep int // next step in the eight-step frame sequencer
+	frameDots int
+
+	samplePhase int // fractional PCM frame, in units of 1/ClockRate
+	dcBias      [2]float64
+	output      func([]int16)
+	buffer      [samplesPerBuffer]int16
+	bufferUsed  int
 }
 
-func NewAPU() *APU {
-	var a *APU = new(APU)
-	a.Reset()
-	return a
+func NewAPU() *APU { return new(APU) }
+
+func (a *APU) Name() string { return "APU" }
+
+func (a *APU) LinkIRQHandler(components.IRQHandler) {}
+
+func (a *APU) Reset() {
+	*a = APU{output: a.output}
 }
 
-func (apu *APU) Name() string {
-	return "APU"
+// SetOutput connects a synchronous consumer of interleaved stereo signed PCM
+// at SampleRate. The slice is reused after the call. Set it before stepping.
+func (a *APU) SetOutput(output func([]int16)) {
+	a.output = output
+	a.bufferUsed = 0
 }
 
-func (apu *APU) Read(addr types.Word) byte {
-	if addr == 0xFF26 {
-		return 0x00
+// Step advances the APU by the same base-clock dots as the display.
+func (a *APU) Step(dots int) {
+	for dots > 0 {
+		// Stop at each sequencer tick and sample boundary so a big step
+		// produces the same output as several small steps.
+		elapsed := dots
+		if untilTick := frameSequencerPeriod - a.frameDots; elapsed > untilTick {
+			elapsed = untilTick
+		}
+		if a.output != nil {
+			dotsToSample := (ClockRate - a.samplePhase + SampleRate - 1) / SampleRate
+			if elapsed > dotsToSample {
+				elapsed = dotsToSample
+			}
+		}
+
+		if a.powered {
+			reg := &a.registers
+			a.pulse1.advance(elapsed, periodValue(reg[pulse1PeriodLow], reg[pulse1Control]))
+			a.pulse2.advance(elapsed, periodValue(reg[pulse2PeriodLow], reg[pulse2Control]))
+			a.wave.advance(elapsed, periodValue(reg[wavePeriodLow], reg[waveControl]), &a.waveRAM)
+			a.noise.advance(elapsed, reg[noisePolynomial])
+		}
+		dots -= elapsed
+
+		a.frameDots += elapsed
+		if a.frameDots == frameSequencerPeriod {
+			a.frameDots = 0
+			if a.powered {
+				a.clockFrameSequencer()
+			}
+		}
+
+		if a.output != nil {
+			a.samplePhase += elapsed * SampleRate
+			if a.samplePhase >= ClockRate {
+				a.samplePhase -= ClockRate
+				a.emitSample()
+			}
+		}
 	}
-	return apu.mem[addr-0xFF00]
 }
 
-func (apu *APU) Write(addr types.Word, value byte) {
-	apu.mem[addr-0xFF00] = value
-}
-
-func (apu *APU) LinkIRQHandler(m components.IRQHandler) {
-
-}
-
-func (apu *APU) Reset() {
-	log.Println(apu.Name()+": Resetting", apu.Name())
+func (a *APU) clockFrameSequencer() {
+	reg := &a.registers
+	// Length ticks at 256 Hz, sweep at 128 Hz, and envelopes at 64 Hz.
+	if a.frameStep%2 == 0 {
+		a.pulse1.clockLengthIfEnabled(reg[pulse1Control])
+		a.pulse2.clockLengthIfEnabled(reg[pulse2Control])
+		a.wave.clockLengthIfEnabled(reg[waveControl])
+		a.noise.clockLengthIfEnabled(reg[noiseControl])
+	}
+	if a.frameStep == 2 || a.frameStep == 6 {
+		a.clockSweep()
+	}
+	if a.frameStep == 7 {
+		a.pulse1.envelope.clock(a.pulse1.active, reg[pulse1Envelope])
+		a.pulse2.envelope.clock(a.pulse2.active, reg[pulse2Envelope])
+		a.noise.envelope.clock(a.noise.active, reg[noiseEnvelope])
+	}
+	a.frameStep = (a.frameStep + 1) % 8
 }
