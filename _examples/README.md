@@ -25,6 +25,14 @@ go run . -nosound <path-to-rom-file>
 The example uses the emulator from the parent directory. Keep `_examples` in
 the checkout so it picks up the local sound engine.
 
+## Controls
+
+Use the arrow keys for the D-pad, `Z` for A, `X` for B, `A` for Start, and
+`S` for Select. When the terminal sends key-release events, buttons stay down
+until you release them, including when you hold multiple keys. Terminals that
+send only key presses rely on auto-repeat, so you may feel a gap before repeat
+starts.
+
 ## Overview of files
 
 ### terminal\_io.go

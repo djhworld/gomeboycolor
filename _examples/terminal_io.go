@@ -2,11 +2,12 @@ package main
 
 import (
 	"log"
+	"strings"
 	"time"
 
 	"github.com/djhworld/gomeboycolor/inputoutput"
 	"github.com/djhworld/gomeboycolor/types"
-	"github.com/gdamore/tcell"
+	"github.com/gdamore/tcell/v3"
 )
 
 // Setup the gameboy controls -> key code mappings
@@ -15,16 +16,27 @@ var DummyControlScheme inputoutput.ControlScheme = inputoutput.ControlScheme{
 	DOWN:   int(tcell.KeyDown),
 	LEFT:   int(tcell.KeyLeft),
 	RIGHT:  int(tcell.KeyRight),
-	A:      122,
-	B:      120,
-	START:  97,
-	SELECT: 115,
+	A:      'z',
+	B:      'x',
+	START:  'a',
+	SELECT: 's',
+}
+
+// Terminals that only send presses use auto-repeat to keep a button held.
+const keyRepeatTimeout = 100 * time.Millisecond
+
+type terminalButton struct {
+	pressedThisFrame bool
+	releaseAt        time.Time
 }
 
 // TerminalIO is simple IO handler that outputs screen data to a terminal
 type TerminalIO struct {
 	*inputoutput.CoreIO
 	terminalDisplay *terminalDisplay
+	keyEvents       <-chan tcell.Event
+	reportsRelease  bool
+	heldButtons     map[int]terminalButton
 }
 
 func NewTerminalIO(frameRateLock int64, headless bool, displayFps bool) *TerminalIO {
@@ -39,8 +51,8 @@ func NewTerminalIO(frameRateLock int64, headless bool, displayFps bool) *Termina
 	terminalDisplay := new(terminalDisplay)
 
 	return &TerminalIO{
-		inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, terminalDisplay),
-		terminalDisplay,
+		CoreIO:          inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, terminalDisplay),
+		terminalDisplay: terminalDisplay,
 	}
 }
 
@@ -51,7 +63,7 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 	i.KeyHandler.Init(DummyControlScheme)
 
 	// 2. Initialise tcell screen
-	screen, err := tcell.NewScreen()
+	screen, err := tcell.NewScreen(tcell.OptAdvancedKeys(true))
 	if err != nil {
 		return err
 	}
@@ -61,6 +73,7 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 	}
 
 	screen.Clear()
+	screen.EnableFocus()
 
 	// 3. Initialise display
 	err = i.terminalDisplay.init(screen)
@@ -68,31 +81,87 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 		return err
 	}
 
-	// 4. Setup key handler
-	go func() {
-	loop:
-		for {
-			ev := screen.PollEvent()
-			switch ev := ev.(type) {
-			case *tcell.EventKey:
-				switch ev.Key() {
-				case tcell.KeyEscape:
-					i.StopChannel <- 1
-					break loop
-				case tcell.KeyRune:
-					i.KeyHandler.KeyDown(int(ev.Rune()))
-					time.Sleep(50 * time.Millisecond)
-					i.KeyHandler.KeyUp(int(ev.Rune()))
+	i.keyEvents = screen.EventQ()
+	protocol := screen.KeyboardProtocol()
+	i.reportsRelease = protocol == tcell.KittyKeyboard || protocol == tcell.Win32Keyboard
+	i.heldButtons = make(map[int]terminalButton)
+
+	return nil
+}
+
+// Read input on the emulation goroutine so joypad updates and interrupts are
+// applied before the CPU runs the next frame.
+func (i *TerminalIO) updateButtons(now time.Time) {
+	for key, button := range i.heldButtons {
+		if !button.releaseAt.IsZero() && !now.Before(button.releaseAt) {
+			i.KeyHandler.KeyUp(key)
+			delete(i.heldButtons, key)
+			continue
+		}
+		button.pressedThisFrame = false
+		i.heldButtons[key] = button
+	}
+
+	// Process queued input without waiting for more events.
+	for range len(i.keyEvents) {
+		switch event := (<-i.keyEvents).(type) {
+		case *tcell.EventKey:
+			if event.Key() == tcell.KeyEscape && event.Pressed() {
+				select {
+				case i.StopChannel <- 1:
 				default:
-					i.KeyHandler.KeyDown(int(ev.Key()))
-					time.Sleep(50 * time.Millisecond)
-					i.KeyHandler.KeyUp(int(ev.Key()))
 				}
+				return
+			}
+			i.updateButton(event, now)
+		case *tcell.EventFocus:
+			if !event.Focused {
+				for key := range i.heldButtons {
+					i.KeyHandler.KeyUp(key)
+				}
+				clear(i.heldButtons)
 			}
 		}
-	}()
+	}
+}
 
-	return err
+func (i *TerminalIO) updateButton(event *tcell.EventKey, now time.Time) {
+	key := int(event.Key())
+	if event.Key() == tcell.KeyRune {
+		character := strings.ToLower(event.Str())
+		if len(character) != 1 {
+			return
+		}
+		key = int(character[0])
+	}
+	switch key {
+	case DummyControlScheme.UP, DummyControlScheme.DOWN, DummyControlScheme.LEFT, DummyControlScheme.RIGHT,
+		DummyControlScheme.A, DummyControlScheme.B, DummyControlScheme.START, DummyControlScheme.SELECT:
+	default:
+		return
+	}
+
+	button, held := i.heldButtons[key]
+	if event.Pressed() {
+		if !held {
+			i.KeyHandler.KeyDown(key)
+			button.pressedThisFrame = true
+		}
+		button.releaseAt = time.Time{}
+		if !i.reportsRelease {
+			button.releaseAt = now.Add(keyRepeatTimeout)
+		}
+		i.heldButtons[key] = button
+	} else if held {
+		if button.pressedThisFrame {
+			// Even a tap received entirely between frames must reach the game.
+			button.releaseAt = now
+			i.heldButtons[key] = button
+		} else {
+			i.KeyHandler.KeyUp(key)
+			delete(i.heldButtons, key)
+		}
+	}
 }
 
 type terminalDisplay struct {
@@ -132,7 +201,7 @@ func (n *terminalDisplay) DrawFrame(screenData *types.Screen) {
 			var pixel types.RGB = screenData[y][x]
 			color := tcell.NewRGBColor(int32(pixel.Red), int32(pixel.Green), int32(pixel.Blue))
 			st = st.Background(color)
-			n.screen.SetCell(x, y, st, ' ')
+			n.screen.Put(x, y, " ", st)
 		}
 	}
 	n.screen.Show()

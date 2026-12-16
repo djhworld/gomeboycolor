@@ -74,7 +74,12 @@ func run(romFile string, sound bool) (runErr error) {
 		emulator.SetAudioOutput(audio.writeSamples)
 	}
 
-	go emulator.Run(runFrame)
+	go emulator.Run(func(frame func()) {
+		runFrame(func() {
+			ioHandler.updateButtons(time.Now())
+			frame()
+		})
+	})
 	emulator.RunIO()
 	return nil
 }
