@@ -49,7 +49,7 @@ func TestFrameCPUVideoAndPCMClocks(t *testing.T) {
 			emulator.cpu.Speed = speed
 			screen := make(chan *types.Screen, 2)
 			emulator.gpu.LinkScreen(screen)
-			emulator.mmu.WriteByte(gpu.LCDC, 0x80)
+			emulator.mmu.WriteByteAt(gpu.LCDC, 0x80)
 			var pcmFrames int
 			emulator.SetAudioOutput(func(samples []int16) {
 				pcmFrames += len(samples) / 2
@@ -96,24 +96,24 @@ func TestFrameCarriesInstructionOvershoot(t *testing.T) {
 func TestCGBSpeedSwitchClocks(t *testing.T) {
 	emulator := newClockTestEmulator(t, 0x10, 0, 0x10, 0)
 	bus := emulator.mmu
-	bus.WriteByte(timer.TAC_REGISTER, 0x05) // TIMA falls every four M-cycles.
+	bus.WriteByteAt(timer.TAC_REGISTER, 0x05) // TIMA falls every four M-cycles.
 	for _, oldSpeed := range []int{1, 2} {
-		bus.WriteByte(mmu.CGB_DOUBLE_SPEED_PREP_REG, 1)
-		bus.WriteByte(timer.DIV_REGISTER, 0)
-		bus.WriteByte(timer.TIMA_REGISTER, 0)
+		bus.WriteByteAt(mmu.CGB_DOUBLE_SPEED_PREP_REG, 1)
+		bus.WriteByteAt(timer.DIV_REGISTER, 0)
+		bus.WriteByteAt(timer.TIMA_REGISTER, 0)
 		before := emulator.frameDots
 		emulator.Step()
 		newSpeed := 3 - oldSpeed
 		if got := emulator.cpu.Speed; got != newSpeed {
 			t.Fatalf("speed after STOP = %d, want %d", got, newSpeed)
 		}
-		if got := bus.ReadByte(mmu.CGB_DOUBLE_SPEED_PREP_REG); got != byte(newSpeed-1)<<7 {
+		if got := bus.ReadByteAt(mmu.CGB_DOUBLE_SPEED_PREP_REG); got != byte(newSpeed-1)<<7 {
 			t.Fatalf("KEY1 after STOP = %02x", got)
 		}
 		if got, want := emulator.frameDots-before, 8/oldSpeed; got != want {
 			t.Fatalf("STOP elapsed %d dots, want %d", got, want)
 		}
-		if got := bus.ReadByte(timer.TIMA_REGISTER); got != 1 {
+		if got := bus.ReadByteAt(timer.TIMA_REGISTER); got != 1 {
 			t.Fatalf("TIMA after falling edge from DIV reset = %d, want 1", got)
 		}
 		pc := emulator.cpu.PC
@@ -121,7 +121,7 @@ func TestCGBSpeedSwitchClocks(t *testing.T) {
 		for range 64 {
 			emulator.Step()
 		}
-		if div, tima := bus.ReadByte(timer.DIV_REGISTER), bus.ReadByte(timer.TIMA_REGISTER); div != 1 || tima != 17 {
+		if div, tima := bus.ReadByteAt(timer.DIV_REGISTER), bus.ReadByteAt(timer.TIMA_REGISTER); div != 1 || tima != 17 {
 			t.Fatalf("after 64 paused M-cycles DIV/TIMA = %d/%d, want 1/17", div, tima)
 		}
 		for range 0x20000/4 - 64 {
@@ -133,7 +133,7 @@ func TestCGBSpeedSwitchClocks(t *testing.T) {
 		if got, want := emulator.frameDots-before, 0x20000/newSpeed; got != want {
 			t.Fatalf("switch pause elapsed %d dots, want %d", got, want)
 		}
-		if got := bus.ReadByte(timer.DIV_REGISTER); got != 0 {
+		if got := bus.ReadByteAt(timer.DIV_REGISTER); got != 0 {
 			t.Fatalf("DIV after complete pause = %d, want 0", got)
 		}
 	}

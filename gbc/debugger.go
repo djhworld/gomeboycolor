@@ -201,7 +201,7 @@ func (g *DebugOptions) Init(cpuDumpOnStep bool) {
 
 		fmt.Printf("%s\t\t", lb)
 		for w := lb; w <= hb; w++ {
-			fmt.Print(utils.ByteToString(gbc.mmu.ReadByte(w)), " ")
+			fmt.Print(utils.ByteToString(gbc.mmu.ReadByteAt(w)), " ")
 		}
 		fmt.Println()
 
@@ -233,7 +233,7 @@ func (g *DebugOptions) Init(cpuDumpOnStep bool) {
 		}
 
 		fmt.Println("Writing", utils.ByteToString(value), "to", toAddr)
-		gbc.mmu.WriteByte(toAddr, value)
+		gbc.mmu.WriteByteAt(toAddr, value)
 	})
 
 	g.AddDebugFunc("w", "Set memory location to watch for changes", func(gbc *GomeboyColor, remaining ...string) {
@@ -249,7 +249,7 @@ func (g *DebugOptions) Init(cpuDumpOnStep bool) {
 			fmt.Println("\t", err)
 		} else {
 			fmt.Println("Watching memory address:", m)
-			value := gbc.mmu.ReadByte(m)
+			value := gbc.mmu.ReadByteAt(m)
 			g.watches[m] = value
 		}
 	})
@@ -266,7 +266,7 @@ func (g *DebugOptions) AddDebugFunc(command string, description string, f DebugC
 
 func (g *DebugOptions) checkWatches(gbc *GomeboyColor) {
 	for k, oldVal := range g.watches {
-		currentValue := gbc.mmu.ReadByte(k)
+		currentValue := gbc.mmu.ReadByteAt(k)
 		if oldVal != currentValue {
 			fmt.Println("Data at memory address", k, "has changed from", utils.ByteToString(oldVal), "to", utils.ByteToString(currentValue))
 			fmt.Println("Last operation:", gbc.cpu)

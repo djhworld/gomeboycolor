@@ -61,8 +61,8 @@ func (h *HDMA) Step() {
 
 	// Write 1 block (16 bytes)
 	for i := types.Word(0x0000); i < 0x0010; i++ {
-		data := h.mmu.ReadByte(h.hdmaTransfer.Source + i)
-		h.mmu.WriteByte(h.hdmaTransfer.Destination+i, data)
+		data := h.mmu.ReadByteAt(h.hdmaTransfer.Source + i)
+		h.mmu.WriteByteAt(h.hdmaTransfer.Destination+i, data)
 	}
 
 	// Move src/destination forward to next block
