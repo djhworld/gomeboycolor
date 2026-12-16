@@ -78,21 +78,19 @@ func (c *Counter) Step(cycles int) bool {
 }
 
 type Timer struct {
-	timaCounter *Counter
-	divCounter  *Counter
+	divCounter *Counter
+	tima       byte
 
-	tacRegister     byte
-	tmaRegister     byte
-	irqHandler      components.IRQHandler
-	interruptThrown bool
+	tacRegister   byte
+	tmaRegister   byte
+	irqHandler    components.IRQHandler
+	reloadPending bool
+	reloaded      bool
 }
 
 func NewTimer() *Timer {
 	var t *Timer = new(Timer)
 	t.divCounter = NewCounter("DIV", frequencies[3])
-	t.timaCounter = NewCounter("TIMA", frequencies[0])
-	t.tacRegister = 0x00
-	t.tmaRegister = 0x00
 	return t
 }
 
@@ -101,15 +99,34 @@ func (timer *Timer) Name() string {
 }
 
 func (timer *Timer) Step(cycles int) {
-	if timer.tacRegister&0x04 == 0x04 {
-		if overflowed := timer.timaCounter.Step(cycles); overflowed {
+	for range cycles {
+		timer.reloaded = timer.reloadPending
+		if timer.reloadPending {
+			timer.reloadPending = false
+			timer.tima = timer.tmaRegister
 			timer.irqHandler.RequestInterrupt(constants.TIMER_OVERFLOW_IRQ)
-			timer.timaCounter.Value = timer.tmaRegister
 		}
+		previousSignal := timer.timaSignal()
+		timer.divCounter.Step(1)
+		timer.checkTIMAEdge(previousSignal)
 	}
+}
 
-	//step div timer
-	timer.divCounter.Step(cycles)
+func (timer *Timer) timaSignal() bool {
+	if timer.tacRegister&0x04 == 0 {
+		return false
+	}
+	divPeriod := timer.divCounter.ClockFrequency.cycles
+	systemCounter := int(timer.divCounter.Value)*divPeriod + divPeriod - timer.divCounter.ClockCounter
+	timerPeriod := frequencies[timer.tacRegister&0x03].cycles
+	return systemCounter&(timerPeriod/2) != 0
+}
+
+func (timer *Timer) checkTIMAEdge(previousSignal bool) {
+	if previousSignal && !timer.timaSignal() {
+		timer.tima++
+		timer.reloadPending = timer.tima == 0
+	}
 }
 
 func (timer *Timer) Read(Address types.Word) byte {
@@ -117,7 +134,7 @@ func (timer *Timer) Read(Address types.Word) byte {
 	case DIV_REGISTER:
 		return timer.divCounter.Value
 	case TIMA_REGISTER:
-		return timer.timaCounter.Value
+		return timer.tima
 	case TMA_REGISTER:
 		return timer.tmaRegister
 	case TAC_REGISTER:
@@ -130,20 +147,21 @@ func (timer *Timer) Read(Address types.Word) byte {
 func (timer *Timer) Write(address types.Word, value byte) {
 	switch address {
 	case DIV_REGISTER:
+		previousSignal := timer.timaSignal()
 		timer.divCounter.Value = 0
+		timer.divCounter.ClockCounter = timer.divCounter.ClockFrequency.cycles
+		timer.checkTIMAEdge(previousSignal)
 	case TIMA_REGISTER:
-		timer.timaCounter.Value = value
+		if !timer.reloaded {
+			timer.tima = value
+			timer.reloadPending = false
+		}
 	case TMA_REGISTER:
 		timer.tmaRegister = value
-	case TAC_REGISTER:
-		var oldFrequency *Frequency = frequencies[(timer.tacRegister & 0x03)]
-		var newFrequency *Frequency = frequencies[(value & 0x03)]
-
-		if oldFrequency != newFrequency {
-			timer.timaCounter.setFrequency(newFrequency)
-			log.Println(timer.timaCounter)
+		if timer.reloaded {
+			timer.tima = value
 		}
-
+	case TAC_REGISTER:
 		timer.tacRegister = value
 	default:
 		panic(fmt.Sprintln("Timer module is not set up to handle address", address))
@@ -156,5 +174,7 @@ func (timer *Timer) LinkIRQHandler(m components.IRQHandler) {
 }
 
 func (timer *Timer) Reset() {
-	log.Println("Resetting", timer.Name())
+	handler := timer.irqHandler
+	*timer = *NewTimer()
+	timer.irqHandler = handler
 }

@@ -39,7 +39,7 @@ type GomeboyColor struct {
 	config       *config.Config
 	cart         *cartridge.Cartridge
 	saveStore    saves.Store
-	cpuClockAcc  int
+	frameDots    int
 	stepCount    int
 	inBootMode   bool
 	stopped      bool
@@ -104,7 +104,6 @@ func (gbc *GomeboyColor) Run(frameRunnerWrapper func(func())) {
 		} else {
 			frameRunnerWrapper(gbc.doFrameWithDebug)
 		}
-		gbc.cpuClockAcc = 0
 	}
 }
 
@@ -119,26 +118,27 @@ func (gbc *GomeboyColor) SetAudioOutput(output func([]int16)) {
 }
 
 func (gbc *GomeboyColor) Step() {
-	var machineCycles, dots int
-
-	if gbc.hDMA.IsRunning() {
+	// STOP itself uses the speed in effect before the switch.
+	dotsPerMachineCycle := 4 / gbc.cpu.Speed
+	if gbc.hDMA.CanTransfer(gbc.cpu.Halted || gbc.cpu.SpeedSwitching()) {
 		gbc.hDMA.Step()
+		for elapsed := 0; elapsed < dma.VRAMBlockDots; elapsed += dotsPerMachineCycle {
+			gbc.cpu.AdvanceClock(1)
+			gbc.advanceDots(dotsPerMachineCycle)
+		}
 	} else {
-		// A speed switch takes effect after the instruction that requests it.
-		speed := gbc.cpu.Speed
-		machineCycles = gbc.cpu.Step()
-		dots = machineCycles * 4 / speed
+		gbc.advanceDots(gbc.cpu.Step() * dotsPerMachineCycle)
 	}
-	// The GPU and APU share the base clock.
-	gbc.apu.Step(dots)
-	gbc.gpu.Step(dots)
-	gbc.cpuClockAcc += dots
-
-	gbc.oamDMA.Step(machineCycles / gbc.cpu.Speed)
 
 	gbc.stepCount++
 
 	gbc.checkBootModeStatus()
+}
+
+func (gbc *GomeboyColor) advanceDots(dots int) {
+	gbc.apu.Step(dots)
+	gbc.gpu.Step(dots)
+	gbc.frameDots += dots
 }
 
 func (gbc *GomeboyColor) Reset() {
@@ -147,6 +147,11 @@ func (gbc *GomeboyColor) Reset() {
 	gbc.gpu.Reset()
 	gbc.mmu.Reset()
 	gbc.apu.Reset()
+	gbc.timer.Reset()
+	gbc.hDMA.Reset()
+	gbc.oamDMA.Reset()
+	gbc.gpu.RegisterObserver(gbc.hDMA)
+	gbc.frameDots = 0
 	gbc.io.GetKeyHandler().Reset()
 	gbc.setupBoot()
 }
@@ -164,6 +169,7 @@ func newGomeboyColor(cart *cartridge.Cartridge, conf *config.Config, saveStore s
 	gbc.cpu = cpu.NewCPU(gbc.mmu, gbc.timer)
 	gbc.hDMA = dma.NewHDMA(gbc.mmu)
 	gbc.oamDMA = dma.NewOAMDMA(gbc.mmu)
+	gbc.cpu.LinkOAMDMA(gbc.oamDMA)
 	gbc.stopped = false
 
 	gbc.gpu = gpu.NewGPU()
@@ -190,14 +196,14 @@ func newGomeboyColor(cart *cartridge.Cartridge, conf *config.Config, saveStore s
 }
 
 func (gbc *GomeboyColor) doFrame() {
-	for gbc.cpuClockAcc < FRAME_CYCLES {
+	for gbc.frameDots < FRAME_CYCLES {
 		gbc.Step()
 	}
-
+	gbc.frameDots -= FRAME_CYCLES
 }
 
 func (gbc *GomeboyColor) doFrameWithDebug() {
-	for gbc.cpuClockAcc < FRAME_CYCLES {
+	for gbc.frameDots < FRAME_CYCLES {
 		if gbc.cpu.PC == gbc.debugOptions.breakWhen {
 			gbc.pause()
 		}
@@ -207,6 +213,7 @@ func (gbc *GomeboyColor) doFrameWithDebug() {
 		}
 		gbc.Step()
 	}
+	gbc.frameDots -= FRAME_CYCLES
 }
 
 func (gbc *GomeboyColor) setupBoot() {
@@ -239,7 +246,7 @@ func (gbc *GomeboyColor) checkBootModeStatus() {
 	}
 }
 
-//Determine if ColorGB hardware should be enabled
+// Determine if ColorGB hardware should be enabled
 func (gbc *GomeboyColor) setHardwareMode(isColor bool) {
 	if isColor {
 		gbc.cpu.R.A = 0x11

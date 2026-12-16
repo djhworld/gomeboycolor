@@ -16,6 +16,7 @@ const (
 	CGB_HDMA_DEST_HIGH_REG   types.Word = 0xFF53
 	CGB_HDMA_DEST_LOW_REG    types.Word = 0xFF54
 	CGB_HDMA_REG             types.Word = 0xFF55
+	VRAMBlockDots                       = 32
 )
 
 type HDMARegisters struct {
@@ -35,6 +36,7 @@ type HDMA struct {
 	running          bool
 	displayOn        bool
 	isHblankTransfer bool
+	hblankReady      bool
 	gpuMode          byte
 	registers        HDMARegisters
 	hdmaTransfer     HDMATransfer
@@ -68,20 +70,23 @@ func (h *HDMA) Step() {
 	h.hdmaTransfer.Destination += 0x0010
 
 	h.hdmaTransfer.Length--
-	if h.hdmaTransfer.Length <= 0 {
+	h.hblankReady = false
+	if h.hdmaTransfer.Length == 0 {
 		h.running = false
-		h.hdmaTransfer.Length = 0x7F
-	} else if h.gpuMode == constants.HBLANK_MODE {
-		// next HDMA will run on next HBLANK
-		h.gpuMode = 0xFF
 	}
 }
 
 func (h *HDMA) OnGPUModeChange(mode byte) {
+	if h.gpuMode != mode {
+		h.hblankReady = h.displayOn && mode == constants.HBLANK_MODE
+	}
 	h.gpuMode = mode
 }
 
 func (h *HDMA) OnDisplayChange(on bool) {
+	if h.displayOn != on {
+		h.hblankReady = false
+	}
 	h.displayOn = on
 }
 
@@ -95,11 +100,11 @@ func (h *HDMA) Read(address types.Word) byte {
 	case CGB_HDMA_DEST_LOW_REG:
 		return 0xFF
 	case CGB_HDMA_REG:
+		remaining := byte(h.hdmaTransfer.Length-1) & 0x7F
 		if h.running {
-			return 0x00
-		} else {
-			return (1 << 7) | byte(h.hdmaTransfer.Length)
+			return remaining
 		}
+		return 0x80 | remaining
 	default:
 		log.Println(NAME + "- WARN - Unsupported register in HDMA")
 	}
@@ -120,10 +125,10 @@ func (h *HDMA) Write(address types.Word, value byte) {
 		// lower 4 bits are ignored
 		h.registers.dstLow = value & 0xF0
 	case CGB_HDMA_REG:
-		if h.running && (value&(1<<7)) == 0 {
-			h.running = false
-		} else {
+		if !h.running {
 			h.startTransfer(value)
+		} else if value&0x80 == 0 {
+			h.running = false
 		}
 	}
 
@@ -134,15 +139,11 @@ func (h *HDMA) LinkIRQHandler(m components.IRQHandler) {
 }
 
 func (h *HDMA) IsRunning() bool {
-	if !h.running {
-		return false
-	} else if h.isHblankTransfer && (h.gpuMode == constants.HBLANK_MODE || h.displayOn == false) {
-		return true
-	} else if !h.isHblankTransfer {
-		return true
-	} else {
-		return false
-	}
+	return h.running && (!h.isHblankTransfer || h.hblankReady)
+}
+
+func (h *HDMA) CanTransfer(cpuHalted bool) bool {
+	return h.IsRunning() && (!h.isHblankTransfer || !cpuHalted)
 }
 
 func (h *HDMA) computeTransferLocations() {
@@ -156,6 +157,8 @@ func (h *HDMA) computeTransferLocations() {
 
 func (h *HDMA) startTransfer(value byte) {
 	h.isHblankTransfer = (value & 0x80) != 0
+	// Starting HBlank DMA with the LCD off permits just the initial block.
+	h.hblankReady = !h.displayOn || h.gpuMode == constants.HBLANK_MODE
 	h.running = true
 	h.hdmaTransfer.Length = int(value&0x7F) + 1
 	h.computeTransferLocations()
@@ -165,4 +168,8 @@ func (h *HDMA) Reset() {
 	h.hdmaTransfer = HDMATransfer{}
 	h.registers = HDMARegisters{0xFF, 0xFF, 0xFF, 0xFF}
 	h.isHblankTransfer = false
+	h.running = false
+	h.displayOn = false
+	h.hblankReady = false
+	h.gpuMode = constants.HBLANK_MODE
 }

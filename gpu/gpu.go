@@ -278,7 +278,7 @@ func (g *GPU) Write(addr types.Word, value byte) {
 	case addr >= 0x8000 && addr <= 0x9FFF:
 		g.WriteToVideoRAM(addr, value)
 	case addr >= 0xFE00 && addr <= 0xFE9F:
-		g.oamRam[addr&0x009F] = value
+		g.oamRam[addr-0xFE00] = value
 		g.UpdateSprite(addr, value)
 	default:
 		switch addr {
@@ -378,7 +378,7 @@ func (g *GPU) Read(addr types.Word) byte {
 	case addr >= 0x8000 && addr <= 0x9FFF:
 		return g.ReadFromVideoRAM(addr)
 	case addr >= 0xFE00 && addr <= 0xFE9F:
-		return g.oamRam[addr&0x009F]
+		return g.oamRam[addr-0xFE00]
 	default:
 		switch addr {
 		case LCDC:
