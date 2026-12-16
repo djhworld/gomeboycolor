@@ -189,6 +189,9 @@ func (g *GPU) Step(t int) {
 			g.updateMode(constants.VRAMREAD_MODE)
 			g.lcdInterruptThrown = false
 		} else {
+			if g.mode == constants.VRAMREAD_MODE {
+				g.renderScanline()
+			}
 			g.updateMode(constants.HBLANK_MODE)
 			//throw HBlank LCD interrupt (if enabled)
 			if g.HblankLCDInterruptEnabled() && g.lcdInterruptThrown == false {
@@ -241,23 +244,19 @@ func (g *GPU) Step(t int) {
 			g.stat |= 0x04
 			g.irqHandler.RequestInterrupt(constants.LCD_IRQ)
 		}
+	}
+}
 
-		//Render scanline
-		if g.ly < 144 {
-			if g.displayOn {
-				if g.bgrdOn {
-					g.RenderBackgroundScanline()
-				}
-
-				if g.windowOn {
-					g.RenderWindowScanline()
-				}
-
-				if g.spritesOn {
-					g.RenderSpritesOnScanline()
-				}
-			}
-		}
+// Render after pixel transfer and before HBlank writes can change this line.
+func (g *GPU) renderScanline() {
+	if g.bgrdOn {
+		g.RenderBackgroundScanline()
+	}
+	if g.windowOn {
+		g.RenderWindowScanline()
+	}
+	if g.spritesOn {
+		g.RenderSpritesOnScanline()
 	}
 }
 
@@ -391,6 +390,10 @@ func (g *GPU) Read(addr types.Word) byte {
 		case SCROLLX:
 			return g.scrollX
 		case LY:
+			// LY wraps four dots into the last VBlank line.
+			if g.ly == 153 && g.clock <= 456-4 {
+				return 0
+			}
 			return byte(g.ly)
 		case LYC:
 			return g.lyc
