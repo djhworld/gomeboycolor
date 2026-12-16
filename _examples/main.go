@@ -3,10 +3,13 @@ package main
 import (
 	"bufio"
 	"errors"
+	"flag"
 	"log"
 	"os"
 	"runtime"
+	"time"
 
+	"github.com/djhworld/gomeboycolor/apu"
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
@@ -15,10 +18,17 @@ import (
 func main() {
 	runtime.GOMAXPROCS(runtime.NumCPU())
 
-	if len(os.Args) != 2 {
+	noSound := flag.Bool("nosound", false, "disable emulator audio")
+	flag.Parse()
+	if flag.NArg() != 1 {
 		log.Fatalf("ERROR: %v", errors.New("Please specify the location of a ROM to boot"))
 	}
+	if err := run(flag.Arg(0), !*noSound); err != nil {
+		log.Fatal(err)
+	}
+}
 
+func run(romFile string, sound bool) (runErr error) {
 	// 1. Setup configuration
 	conf := &config.Config{
 		Title:         "dummmy gomeboycolor",
@@ -33,46 +43,54 @@ func main() {
 		FrameRateLock: 58,
 	}
 
-	romFile := os.Args[1]
-
-	// 1. Initialise emulator
-	emulator, err := createEmulator(romFile, conf)
+	cart, err := createCartridge(romFile)
 	if err != nil {
-		log.Fatalf("ERROR: %v", err)
+		return err
 	}
 
-	dumbFrameRunnerWrapper := func(doFrame func()) {
-		doFrame()
+	runFrame := func(frame func()) { frame() }
+	if sound {
+		// Pace emulation at the APU's clock rate. Keep the display's frame
+		// limiter above that rate so it doesn't starve the audio stream.
+		conf.FrameRateLock = 120
+		runFrame = pacedFrameRunner()
 	}
 
-	// 2. Starts core emulator runtime in a goroutine
-	go emulator.Run(dumbFrameRunnerWrapper)
+	ioHandler := NewTerminalIO(conf.FrameRateLock, conf.Headless, conf.DisplayFPS)
+	var audio *terminalAudio
+	if sound {
+		audio, err = startTerminalAudio(ioHandler.StopChannel)
+		if err != nil {
+			return err
+		}
+		defer func() { runErr = errors.Join(runErr, audio.close()) }()
+	}
 
-	// 3. Start the IO loop to run indefinitely to handle screen updates/keyboard input etc.
+	emulator, err := gbc.Init(cart, NewNoopStore(), conf, ioHandler)
+	if err != nil {
+		return err
+	}
+	if audio != nil {
+		emulator.SetAudioOutput(audio.writeSamples)
+	}
+
+	go emulator.Run(runFrame)
 	emulator.RunIO()
+	return nil
 }
 
-func createEmulator(romFile string, conf *config.Config) (*gbc.GomeboyColor, error) {
-
-	// 2. Load ROM file into a cartridge struct
-	cart, err := createCartridge(os.Args[1])
-	if err != nil {
-		return nil, err
+func pacedFrameRunner() func(func()) {
+	const frameDuration = time.Second * gbc.FRAME_CYCLES / apu.ClockRate
+	var nextFrame time.Time
+	return func(frame func()) {
+		now := time.Now()
+		if nextFrame.Before(now.Add(-frameDuration)) {
+			nextFrame = now
+		}
+		time.Sleep(time.Until(nextFrame))
+		frame()
+		nextFrame = nextFrame.Add(frameDuration)
 	}
-
-	// 3. Create save store
-	saveStore := NewNoopStore()
-
-	// 4. Create IO handler
-	ioHandler := NewTerminalIO(conf.FrameRateLock, conf.Headless, conf.DisplayFPS)
-
-	// 5. Initialise emulator
-	return gbc.Init(
-		cart,
-		saveStore,
-		conf,
-		ioHandler,
-	)
 }
 
 func createCartridge(romFilename string) (*cartridge.Cartridge, error) {

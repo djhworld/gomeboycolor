@@ -1,8 +1,8 @@
 This is an example of how to write a frontend for the emulator. 
 
-It uses [tcell](https://github.com/gdamore/tcell) to render the screen to your terminal and handle keyboard input. It requires a terminal with 256 colour support (haven't tested it on others).
+It uses [tcell](https://github.com/gdamore/tcell) to render the screen to your terminal and handle keyboard input. The text renderer requires 256-colour support.
 
-You will probably want to adjust your terminals font settings and vertical character spacing as the screen will probably scroll off the end of your terminal window. 
+Rex, Kitty, and Ghostty display the full 160×144 bitmap using the Kitty graphics protocol and fit it to the pane. Other terminals draw one pixel per character cell and need 160 columns by 144 rows to show the whole screen.
 
 
 ![screenshot](https://github.com/djhworld/gomeboycolor/raw/master/_examples/terminal.png)
@@ -10,11 +10,20 @@ You will probably want to adjust your terminals font settings and vertical chara
 
 ## How to run
 
+Sound is enabled by default and requires `ffplay` from FFmpeg on your `PATH`.
+
 ```
 go run . <path-to-rom-file>
 ```
 
-Note: Pressing `Esc` will quit the application
+Press `Esc` to quit. To run without audio, pass `-nosound`.
+
+```
+go run . -nosound <path-to-rom-file>
+```
+
+The example uses the emulator from the parent directory. Keep `_examples` in
+the checkout so it picks up the local sound engine.
 
 ## Overview of files
 
@@ -23,6 +32,10 @@ Note: Pressing `Esc` will quit the application
 Sets up the IO related stuff to handle screen drawing and keyboard updates. 
 
 In this particular case we are rendering to the terminal. 
+
+### terminal\_audio.go
+
+Streams the emulator's stereo PCM to `ffplay` for local playback.
 
 ### noop\_store.go
 

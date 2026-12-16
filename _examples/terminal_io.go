@@ -97,19 +97,35 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 
 type terminalDisplay struct {
 	screen tcell.Screen
+	image  *kittyDisplay
 }
 
 func (n *terminalDisplay) init(screen tcell.Screen) error {
 	n.screen = screen
+	n.image = openKittyDisplay()
+	if n.image != nil {
+		screen.HideCursor()
+		screen.Show()
+	}
 	return nil
 }
 
 func (n *terminalDisplay) Stop() {
+	if n.image != nil {
+		n.image.close()
+	}
 	n.screen.Fini()
 }
 
 // DrawFrame receives the screen data that you can use to draw to your display
 func (n *terminalDisplay) DrawFrame(screenData *types.Screen) {
+	if n.image != nil {
+		columns, rows := n.screen.Size()
+		if columns > 0 && rows > 0 {
+			n.image.draw(screenData, columns, rows)
+		}
+		return
+	}
 	st := tcell.StyleDefault
 	for y := 0; y < inputoutput.SCREEN_HEIGHT; y++ {
 		for x := 0; x < inputoutput.SCREEN_WIDTH; x++ {
