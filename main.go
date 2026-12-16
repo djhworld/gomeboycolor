@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/djhworld/gomeboycolor-glfw/saves"
+	"github.com/djhworld/gomeboycolor/apu"
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
@@ -20,6 +21,11 @@ import (
 const TITLE string = "gomeboycolor"
 
 var VERSION string = "0.0.1"
+
+func init() {
+	// GLFW initialization and event handling must run on the main OS thread.
+	runtime.LockOSThread()
+}
 
 func main() {
 	app := cli.NewApp()
@@ -126,15 +132,25 @@ func run(c *cli.Context) error {
 		return err
 	}
 
+	if !conf.Headless {
+		// Match playback to the emulator's configured video speed.
+		nativeFrameRate := float64(apu.ClockRate) / gbc.FRAME_CYCLES
+		playbackRate := apu.SampleRate * (float64(conf.FrameRateLock) / nativeFrameRate)
+		audio, err := openAudio(playbackRate)
+		if err != nil {
+			log.Printf("Audio unavailable: %v", err)
+		} else if audio != nil {
+			defer audio.close()
+			emulator.SetAudioOutput(audio.write)
+		}
+	}
+
 	dumbFrameRunnerWrapper := func(doFrame func()) {
 		doFrame()
 	}
 
 	//Starts emulator code in a goroutine
 	go emulator.Run(dumbFrameRunnerWrapper)
-
-	//lock the OS thread here
-	runtime.LockOSThread()
 
 	//set the IO controller to run indefinitely (it waits for screen updates)
 	emulator.RunIO()

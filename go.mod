@@ -1,5 +1,7 @@
 module github.com/djhworld/gomeboycolor-glfw
 
+go 1.27.3
+
 require (
 	github.com/djhworld/gomeboycolor v0.0.15
 	github.com/go-gl/gl v0.0.0-20180407155706-68e253793080

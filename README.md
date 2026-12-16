@@ -43,6 +43,8 @@ gomeboycolor <path-to-rom-file>
 
 See [here](https://github.com/djhworld/gomeboycolor#features)
 
+On macOS, game audio plays through the system's default output device.
+
 Battery saves are stored on your filesystem under `$HOME/.gomeboycolor`
 
 
