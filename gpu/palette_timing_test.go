@@ -4,7 +4,12 @@ import (
 	"testing"
 
 	"github.com/djhworld/gomeboycolor/constants"
+	"github.com/djhworld/gomeboycolor/types"
 )
+
+type ignoreIRQ struct{}
+
+func (ignoreIRQ) RequestInterrupt(byte) {}
 
 func TestCGBPaletteIndexWrap(t *testing.T) {
 	g := NewGPU()
@@ -80,5 +85,34 @@ func TestScanlineUsesPaletteWrittenDuringOAMSearch(t *testing.T) {
 	}
 	if got := g.screenData[1][0]; got != CGBColor(0x1F).ToRGB() {
 		t.Fatalf("line 1 first pixel = %+v, want red", got)
+	}
+}
+
+func TestPublishedFrameStaysStableDuringNextFrame(t *testing.T) {
+	g := NewGPU()
+	frames := make(chan *types.Screen, 1)
+	g.LinkScreen(frames)
+	g.LinkIRQHandler(ignoreIRQ{})
+	g.Step(0)
+	g.Write(LCDC, 0x91)
+	g.Write(BGP, 0x03)
+
+	for range 144 * 456 / 4 {
+		g.Step(4)
+	}
+	if len(frames) == 0 {
+		t.Fatal("no frame published at VBlank")
+	}
+	frame := <-frames
+	g.Write(BGP, 0x00)
+	for range 12 * 456 / 4 {
+		g.Step(4)
+	}
+
+	if got := g.screenData[0][0]; got != GBColours[0] {
+		t.Fatalf("next frame first pixel = %+v, want %+v", got, GBColours[0])
+	}
+	if got := frame[0][0]; got != GBColours[3] {
+		t.Fatalf("published frame first pixel changed to %+v, want %+v", got, GBColours[3])
 	}
 }
