@@ -232,8 +232,9 @@ func (g *GPU) Step(t int) {
 				g.vBlankInterruptThrown = true
 			}
 
-			//dump output to screen controller over a channel
-			g.screenOutputChannel <- &g.screenData
+			// The display may still be reading this frame when the next one starts.
+			frame := g.screenData
+			g.screenOutputChannel <- &frame
 		} else if g.ly > 153 {
 			g.vBlankInterruptThrown = false
 			g.ly = 0

@@ -73,3 +73,15 @@ func TestSprite8x16PushPop(t *testing.T) {
 		t.Fail()
 	}
 }
+
+func TestSprite8x16UsesEvenOddTilePair(t *testing.T) {
+	sprite := NewSprite8x16()
+	for _, tile := range []byte{0x24, 0x25, 0xFF} {
+		sprite.UpdateSprite(0xFE02, tile)
+
+		if top, bottom := sprite.GetTileID(0), sprite.GetTileID(1); top != int(tile&0xFE) || bottom != top+1 {
+			t.Errorf("tile index %02X gives tiles %02X and %02X, want %02X and %02X",
+				tile, top, bottom, tile&0xFE, tile|0x01)
+		}
+	}
+}

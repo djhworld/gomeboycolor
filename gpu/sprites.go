@@ -111,8 +111,9 @@ func (s *Sprite8x16) String() string {
 func (s *Sprite8x16) UpdateSprite(addr types.Word, value byte) {
 	var spriteAttrId int = int(addr % 4)
 	if spriteAttrId == 2 {
-		s.TileIDs[0] = int(value)
-		s.TileIDs[1] = int(value + 1)
+		// 8×16 objects use an even tile followed by its odd partner.
+		s.TileIDs[0] = int(value & 0xFE)
+		s.TileIDs[1] = int(value | 0x01)
 	} else {
 		s.SpriteAttrs.Update(spriteAttrId, value)
 	}
