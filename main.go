@@ -1,4 +1,5 @@
-// +build wasm
+//go:build wasm
+
 package main
 
 import (
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/djhworld/gomeboycolor-wasm/webworker"
+	"github.com/djhworld/gomeboycolor/apu"
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
@@ -47,15 +49,26 @@ func main() {
 		log.Fatal(err)
 	}
 
-	frameRunnerWrapper := func(doFrame func()) {
-		js.Global().Call("setTimeout", js.NewCallback(func(args []js.Value) {
-			doFrame()
-		}), 0)
-		time.Sleep(1 * time.Millisecond)
+	fps := emulatorSetup.config.FrameRateLock
+	if emulatorSetup.sound {
+		// Scale playback by the same ratio as the emulated frame rate.
+		playbackRate := float64(fps) * gbc.FRAME_CYCLES / apu.ClockRate
+		webworker.SendAudioFormat(apu.SampleRate, playbackRate)
+		emulator.SetAudioOutput(webworker.SendAudio)
 	}
 
-	//Starts emulator code
-	go emulator.Run(frameRunnerWrapper)
+	// Pace emulation even when the LCD is off and no frames reach CoreIO.
+	frameInterval := time.Second / time.Duration(fps)
+	nextFrame := time.Now()
+	go emulator.Run(func(doFrame func()) {
+		time.Sleep(time.Until(nextFrame))
+		now := time.Now()
+		if now.Sub(nextFrame) >= frameInterval {
+			nextFrame = now
+		}
+		nextFrame = nextFrame.Add(frameInterval)
+		doFrame()
+	})
 
 	//set the IO controller to run indefinitely (it waits for screen updates)
 	emulator.RunIO()
@@ -67,8 +80,7 @@ func main() {
 func awaitSetup(emulatorSetup *EmulatorSetup) {
 	var done bool = false
 
-	var messageCB js.Callback
-	messageCB = js.NewCallback(func(args []js.Value) {
+	messageCB := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		input := args[0].Get("data")
 		switch input.Index(0).String() {
 		case "init":
@@ -86,6 +98,7 @@ func awaitSetup(emulatorSetup *EmulatorSetup) {
 		case "start":
 			done = true
 		}
+		return nil
 	})
 
 	js.Global().Get("self").Call("addEventListener", "message", messageCB, false)
@@ -105,12 +118,14 @@ type EmulatorSetup struct {
 	saveStore saves.Store
 	cart      *cartridge.Cartridge
 	config    *config.Config
+	sound     bool
 }
 
 func (e *EmulatorSetup) handleInit(initData js.Value) error {
 	log.Println("Initialising")
 
 	initConfig := initData.Get("config")
+	sound := initConfig.Get("sound")
 	e.config = &config.Config{
 		Title:         TITLE,
 		ScreenSize:    1,
@@ -123,6 +138,10 @@ func (e *EmulatorSetup) handleInit(initData js.Value) error {
 		Headless:      initConfig.Get("headless").Bool(),
 		FrameRateLock: int64(initConfig.Get("fpsLock").Int()),
 	}
+	if e.config.FrameRateLock <= 0 {
+		return fmt.Errorf("frame rate must be positive")
+	}
+	e.sound = sound.Type() == js.TypeBoolean && sound.Bool() && !e.config.Headless
 
 	romData := initData.Get("romData")
 	romName := romData.Get("name").String()

@@ -21,7 +21,7 @@ FAQ
 
 You will need 
 
-* an installation of [Go](http://golang.org) (version >= 1.11.0)
+* an installation of [Go](https://go.dev/) at the version specified in `go.mod` or newer
 
 #### Run
 
@@ -45,11 +45,16 @@ $ gomeboycolor-wasm-server
 Open your web browser and navigate to: http://localhost:8080
 ```
 
+To install the server using the checked-in web assets, run `go install gomeboycolor-wasm-server.go`. The server embeds the assets in its executable.
+
 ### Features
 
 See [here](https://github.com/djhworld/gomeboycolor#features)
 
 Battery saves are stored on in the browser LocalStorage
+
+Sound is enabled by default when you click **Choose ROM**. Clear **Sound** before
+loading a ROM to play silently. Headless mode also runs without audio.
 
 
 License

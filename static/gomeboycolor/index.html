@@ -7,6 +7,7 @@
 	<link rel="stylesheet" href="css/bootstrap.min.css" />
 	<script type="text/javascript" src="js/base64js.min.js"></script>
 	<script type="text/javascript" src="js/utils.js"></script>
+	<script type="text/javascript" src="js/audio.js"></script>
 	<script type="text/javascript" src="js/jquery.min.js"></script>
 	<script type="text/javascript" src="js/bootstrap.min.js"></script>
 	<style type="text/css">
@@ -163,7 +164,7 @@
 
 		<div id="emulator-config" class="buttons text-center">
 			<input type="file" class="hidden" id="files" name="files[]" />
-			<label id="files-label" for="files" title="Choose a ROM file to load" class="btn btn-primary text-center">Choose ROM</label>
+			<button type="button" id="files-label" title="Choose a ROM file to load" class="btn btn-primary text-center">Choose ROM</button>
 			<button class="btn btn-danger hidden" onClick="stop();" id="stop">Stop</button>
 			<br />
 			<button type="button" style="margin-top:4px;" class="btn btn-info btn-sm" data-toggle="modal" data-target="#controlsModal">
@@ -187,6 +188,9 @@
 
 			<input type="checkbox" name="config[]" id="showFps" title="Show average frames per second" value="Show frame rate" />
 			<label for="showFps" title="Show average frames per second">Show frame rate</label>
+
+			<input type="checkbox" name="config[]" id="sound" checked />
+			<label for="sound">Sound</label>
 			<br />
 
 			<label for="fpsLock" title="Lock the frame rate to this value. Higher values may cause keyboard input/controls to be unreliable!">Lock
@@ -321,7 +325,8 @@
 					"headless": document.getElementById("headless").checked,
 					"colorMode": document.getElementById("colorMode").checked,
 					"showFps": document.getElementById("showFps").checked,
-					"skipBoot": document.getElementById("skipBoot").checked
+					"skipBoot": document.getElementById("skipBoot").checked,
+					"sound": document.getElementById("sound").checked
 				}));
 			}
 
@@ -333,6 +338,7 @@
 					document.getElementById("colorMode").checked = config.colorMode;
 					document.getElementById("showFps").checked = config.showFps;
 					document.getElementById("skipBoot").checked = config.skipBoot;
+					document.getElementById("sound").checked = config.sound !== false;
 				}
 			}
 			loadSettings();
@@ -343,18 +349,31 @@
 			var context = canvas.getContext("2d");
 			var ROM_NAME = null;
 			var ROM_DATA = "";
-			var fileSelectHandler = handleFileSelect(run);
+			const gameAudio = new GameAudio();
+			const romInput = document.getElementById("files");
+			romInput.addEventListener("change", handleFileSelect(run));
+			document.getElementById("files-label").addEventListener("click", function () {
+				// Open audio directly from the user gesture, before reading the ROM.
+				if (document.getElementById("sound").checked && !document.getElementById("headless").checked) {
+					gameAudio.open();
+				}
+				romInput.click();
+			});
 
 			function run(romName, romData) {
-				stop();
+				if (emulatorWorker) {
+					return;
+				}
 				ROM_NAME = romName;
 				ROM_DATA = romData;
 
 				console.log("Loading worker....");
 				emulatorWorker = new Worker('js/worker.js');
 				emulatorWorker.onmessage = onMessageHandler;
+				emulatorWorker.onerror = handleStop;
 				saveSettings();
 				document.getElementById("files-label").innerHTML = "Loading...";
+				document.getElementById("files-label").disabled = true;
 				document.getElementById("fpsLock").disabled = true;
 
 				let config = document.getElementsByName("config[]");
@@ -371,6 +390,10 @@
 						break;
 					case "init-ok":
 						handleGetGameId();
+						break;
+					case "init-failed":
+						handleStop();
+						alert(msg[1]);
 						break;
 					case "got-game-id":
 						handleLoadSave(msg[1]);
@@ -389,6 +412,12 @@
 						break;
 					case "screen-update":
 						updateCanvas(msg[1]);
+						break;
+					case "audio-format":
+						gameAudio.configure(msg[1]);
+						break;
+					case "audio-update":
+						gameAudio.play(msg[1]);
 						break;
 					default:
 						console.log("Don't know how to handle" + JSON.stringify(msg));
@@ -417,7 +446,8 @@
 								"colorMode": document.getElementById("colorMode").checked,
 								"fpsLock": parseInt(fpsLock.options[fpsLock.selectedIndex].value),
 								"headless": document.getElementById("headless").checked,
-								"showfps": document.getElementById("showFps").checked
+								"showfps": document.getElementById("showFps").checked,
+								"sound": gameAudio.context !== null && document.getElementById("sound").checked
 							}
 						}
 					]
@@ -462,6 +492,7 @@
 			}
 
 			function handleStop() {
+				gameAudio.close();
 				emulatorWorker.terminate();
 				emulatorWorker = null;
 				reset();
@@ -485,6 +516,8 @@
 				document.getElementById("stop").classList.add("hidden");
 				document.getElementById("files-label").classList.remove("hidden")
 				document.getElementById("files-label").innerHTML = "Choose ROM";
+				document.getElementById("files-label").disabled = false;
+				romInput.value = "";
 				document.title = "gomeboycolor";
 				document.getElementById("loadedFile").innerHTML = "No ROM loaded";
 				document.getElementById("frameRate").innerHTML = "";
@@ -500,12 +533,11 @@
 				context.fillStyle = "#bfc5ab";
 				context.fillRect(canvas.width / 4, 4, 160, 144);
 
-				document.getElementById('files').removeEventListener('change', fileSelectHandler, false);
-				document.getElementById('files').addEventListener('change', fileSelectHandler, false);
 			}
 
 			function stop() {
 				if (emulatorWorker) {
+					gameAudio.close();
 					emulatorWorker.postMessage(["stop", {}]);
 					document.getElementById("stop").innerHTML = "Stopping...";
 				} else {

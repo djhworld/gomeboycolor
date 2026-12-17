@@ -1,8 +1,10 @@
+//go:build wasm
 // +build wasm
 
 package webworker
 
 import (
+	"encoding/binary"
 	"fmt"
 	"syscall/js"
 )
@@ -36,12 +38,26 @@ func SendSaveState(gameId, state string) {
 }
 
 func SendScreenUpdate(screenData []uint8) {
-	typedArray := js.TypedArrayOf(screenData)
-	defer typedArray.Release()
+	postBytes("screen-update", "Uint8ClampedArray", screenData)
+}
 
-	clamped := js.Global().Get("Uint8ClampedArray").New(typedArray)
-	transferable := js.Global().Get("Array").New(clamped).Get("buffer")
-	js.Global().Call("postMessage", []interface{}{"screen-update", clamped}, transferable)
+func SendAudioFormat(sampleRate int, playbackRate float64) {
+	postMessage("audio-format", []interface{}{sampleRate, playbackRate})
+}
+
+func SendAudio(samples []int16) {
+	data := make([]byte, len(samples)*2)
+	for i, sample := range samples {
+		binary.LittleEndian.PutUint16(data[i*2:], uint16(sample))
+	}
+	postBytes("audio-update", "Uint8Array", data)
+}
+
+func postBytes(action, arrayType string, data []byte) {
+	buffer := js.Global().Get("ArrayBuffer").New(len(data))
+	js.CopyBytesToJS(js.Global().Get("Uint8Array").New(buffer), data)
+	view := js.Global().Get(arrayType).New(buffer)
+	js.Global().Call("postMessage", []interface{}{action, view}, []interface{}{buffer})
 }
 
 func SendFrameRate(rate float32) {

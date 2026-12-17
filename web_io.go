@@ -1,3 +1,4 @@
+//go:build wasm
 // +build wasm
 
 package main
@@ -63,8 +64,9 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 	var err error = nil
 	i.OnCloseHandler = onCloseHandler
 
-	var messageCB js.Callback
-	messageCB = js.NewCallback(func(args []js.Value) {
+	self := js.Global().Get("self")
+	var messageCB js.Func
+	messageCB = js.FuncOf(func(_ js.Value, args []js.Value) any {
 		input := args[0].Get("data")
 		switch input.Index(0).String() {
 		case "ku":
@@ -72,9 +74,11 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 		case "kd":
 			i.KeyHandler.KeyDown(input.Index(1).Int())
 		case "stop":
+			self.Call("removeEventListener", "message", messageCB, false)
 			messageCB.Release()
 			i.StopChannel <- 1
 		}
+		return nil
 	})
 
 	err = i.html5Display.init(title, i.Headless)
@@ -84,7 +88,6 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 
 	i.KeyHandler.Init(DefaultControlScheme) //TODO: allow user to define controlscheme
 
-	self := js.Global().Get("self")
 	self.Call("addEventListener", "message", messageCB, false)
 
 	return err

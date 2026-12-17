@@ -1,29 +1,29 @@
-// +build !wasm
-//go:generate statik -src=static/gomeboycolor
+//go:build !wasm
 
 package main
 
 import (
+	"embed"
 	"flag"
 	"fmt"
-	_ "github.com/djhworld/gomeboycolor-wasm/statik"
-	"github.com/rakyll/statik/fs"
+	"io/fs"
 	"log"
 	"net/http"
 )
+
+//go:embed static/gomeboycolor
+var webAssets embed.FS
 
 var port *int = flag.Int("p", 8080, "the port to run the server on")
 
 func main() {
 	flag.Parse()
 
-	statikFS, err := fs.New()
+	assets, err := fs.Sub(webAssets, "static/gomeboycolor")
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	http.Handle("/", http.StripPrefix("/", http.FileServer(statikFS)))
 	fmt.Printf("Open your web browser and navigate to: http://localhost:%d\n", *port)
-	http.ListenAndServe(fmt.Sprintf(":%d", *port), nil)
-
+	log.Fatal(http.ListenAndServe(fmt.Sprintf(":%d", *port), http.FileServer(http.FS(assets))))
 }
