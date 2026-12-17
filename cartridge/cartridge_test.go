@@ -2,6 +2,41 @@ package cartridge
 
 import "testing"
 
+func TestMBC1ROMBankSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		bankCount  int
+		low, upper byte
+		mode       byte
+		fixed      byte
+		switchable byte
+	}{
+		{"power-on bank", 64, 0, 0, 0, 0, 1},
+		{"Metroid II color hack startup", 64, 0, 1, 0, 0, 0x21},
+		{"advanced mode", 128, 4, 3, 1, 0x60, 0x64},
+		{"unconnected upper bit", 64, 4, 3, 1, 0x20, 0x24},
+		{"small ROM ignores upper register", 16, 2, 3, 1, 0, 2},
+		{"zero remapping precedes masking", 16, 0x10, 0, 0, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rom := make([]byte, tc.bankCount*0x4000)
+			for bank := 0; bank < tc.bankCount; bank++ {
+				rom[bank*0x4000] = byte(bank)
+			}
+			mbc := NewMBC1(rom, len(rom), 0, false)
+			mbc.Write(0x2100, tc.low)
+			mbc.Write(0x4100, tc.upper)
+			mbc.Write(0x6000, tc.mode)
+			if got := mbc.Read(0x0000); got != tc.fixed {
+				t.Errorf("fixed ROM bank = %#x, want %#x", got, tc.fixed)
+			}
+			if got := mbc.Read(0x4000); got != tc.switchable {
+				t.Errorf("switchable ROM bank = %#x, want %#x", got, tc.switchable)
+			}
+		})
+	}
+}
+
 func TestLargeMBC5ROMBanks(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
