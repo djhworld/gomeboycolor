@@ -11,20 +11,19 @@ import (
 	"github.com/djhworld/gomeboycolor/utils"
 )
 
-//Represents MBC1
+// Represents MBC1
 type MBC1 struct {
-	Name            string
-	romBank0        []byte
-	romBanks        [][]byte
-	ramBanks        [][]byte
-	selectedROMBank int
-	selectedRAMBank int
-	hasRAM          bool
-	ramEnabled      bool
-	hasBattery      bool
-	MaxMemMode      int
-	ROMSize         int
-	RAMSize         int
+	Name         string
+	romBanks     [][]byte
+	ramBanks     [][]byte
+	lowerROMBank int
+	upperBank    int
+	hasRAM       bool
+	ramEnabled   bool
+	hasBattery   bool
+	MaxMemMode   int
+	ROMSize      int
+	RAMSize      int
 }
 
 func NewMBC1(rom []byte, romSize int, ramSize int, hasBattery bool) *MBC1 {
@@ -39,13 +38,14 @@ func NewMBC1(rom []byte, romSize int, ramSize int, hasBattery bool) *MBC1 {
 	if ramSize > 0 {
 		m.hasRAM = true
 		m.ramEnabled = true
-		m.selectedRAMBank = 0
 		m.ramBanks = populateRAMBanks(4)
 	}
 
-	m.selectedROMBank = 0
-	m.romBank0 = rom[0x0000:0x4000]
-	m.romBanks = populateROMBanks(rom, m.ROMSize/0x4000)
+	m.romBanks = make([][]byte, romSize/0x4000)
+	for bank := range m.romBanks {
+		start := bank * 0x4000
+		m.romBanks[bank] = rom[start : start+0x4000]
+	}
 
 	return m
 }
@@ -92,48 +92,52 @@ func (m *MBC1) Write(addr types.Word, value byte) {
 		}
 	case addr >= 0xA000 && addr <= 0xBFFF:
 		if m.hasRAM && m.ramEnabled {
-			switch m.MaxMemMode {
-			case constants.FOURMB_ROM_32KBRAM:
-				m.ramBanks[m.selectedRAMBank][addr-0xA000] = value
-			case constants.SIXTEENMB_ROM_8KBRAM:
-				m.ramBanks[0][addr-0xA000] = value
-			}
+			m.ramBanks[m.ramBank()][addr-0xA000] = value
 		}
 	}
 }
 
 func (m *MBC1) Read(addr types.Word) byte {
-	//ROM Bank 0
+	romBankMask := len(m.romBanks) - 1
 	if addr < 0x4000 {
-		return m.romBank0[addr]
-	}
-
-	//Switchable ROM BANK
-	if addr >= 0x4000 && addr < 0x8000 {
-		return m.romBanks[m.selectedROMBank][addr-0x4000]
-	}
-
-	//Upper bounds of memory map.
-	if addr >= 0xA000 && addr <= 0xC000 {
-		if m.hasRAM && m.ramEnabled {
-			switch m.MaxMemMode {
-			case constants.FOURMB_ROM_32KBRAM:
-				return m.ramBanks[m.selectedRAMBank][addr-0xA000]
-			case constants.SIXTEENMB_ROM_8KBRAM:
-				return m.ramBanks[0][addr-0xA000]
-			}
+		bank := 0
+		if m.MaxMemMode == constants.FOURMB_ROM_32KBRAM {
+			bank = (m.upperBank << 5) & romBankMask
 		}
+		return m.romBanks[bank][addr]
+	}
+
+	if addr < 0x8000 {
+		bank := m.lowerROMBank
+		// The low register treats zero as one before the ROM address is masked.
+		if bank == 0 {
+			bank = 1
+		}
+		bank = (m.upperBank<<5 | bank) & romBankMask
+		return m.romBanks[bank][addr-0x4000]
+	}
+
+	if addr >= 0xA000 && addr <= 0xBFFF && m.hasRAM && m.ramEnabled {
+		return m.ramBanks[m.ramBank()][addr-0xA000]
 	}
 
 	return 0x00
 }
 
+func (m *MBC1) ramBank() int {
+	// Large ROMs wire this register to ROM, while 32 KiB RAM carts use it for RAM.
+	if m.MaxMemMode == constants.FOURMB_ROM_32KBRAM && m.ROMSize <= 512*1024 && m.RAMSize == 32*1024 {
+		return m.upperBank
+	}
+	return 0
+}
+
 func (m *MBC1) switchROMBank(bank int) {
-	m.selectedROMBank = bank
+	m.lowerROMBank = bank
 }
 
 func (m *MBC1) switchRAMBank(bank int) {
-	m.selectedRAMBank = bank
+	m.upperBank = bank
 }
 
 func (m *MBC1) SaveRam(writer io.Writer) error {
