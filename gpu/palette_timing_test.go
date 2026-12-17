@@ -34,12 +34,33 @@ func TestLYWrapsDuringLastVBlankLine(t *testing.T) {
 	if got := g.Read(LY); got != 153 {
 		t.Fatalf("LY two dots into line 153 = %d, want 153", got)
 	}
+	if stat := g.Read(STAT); stat&0x04 != 0 {
+		t.Fatalf("STAT = %02x before LY matches LYC", stat)
+	}
 	g.Step(2)
 	if got := g.Read(LY); got != 0 {
 		t.Fatalf("LY four dots into line 153 = %d, want 0", got)
 	}
 	if mode := g.Read(STAT) & 3; mode != constants.VBLANK_MODE {
 		t.Fatalf("mode after LY wrap = %d, want VBlank", mode)
+	}
+	if stat := g.Read(STAT); stat&0x04 == 0 {
+		t.Fatalf("STAT = %02x after LY matches LYC", stat)
+	}
+}
+
+func TestSTATWritesOnlyChangeInterruptEnables(t *testing.T) {
+	g := NewGPU()
+	g.Write(LYC, 1)
+	g.Write(STAT, 0xFF)
+	if got := g.Read(STAT); got != 0xF8 {
+		t.Fatalf("STAT = %02x, want F8 with LCD off and LY != LYC", got)
+	}
+
+	g.Write(LYC, 0)
+	g.Write(STAT, 0)
+	if got := g.Read(STAT); got != 0x84 {
+		t.Fatalf("STAT = %02x, want 84 with LCD off and LY == LYC", got)
 	}
 }
 

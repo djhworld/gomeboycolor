@@ -241,7 +241,6 @@ func (g *GPU) Step(t int) {
 
 		//throw coincidence LCD interrupt (if enabled)
 		if g.CoincidenceLCDInterruptEnabled() && byte(g.ly) == g.lyc {
-			g.stat |= 0x04
 			g.irqHandler.RequestInterrupt(constants.LCD_IRQ)
 		}
 	}
@@ -316,7 +315,7 @@ func (g *GPU) Write(addr types.Word, value byte) {
 			g.spritesOn = value&0x02 == 0x02 //bit 1
 			g.bgrdOn = value&0x01 == 0x01    //bit 0
 		case STAT:
-			g.stat = (g.stat & 0x0F) | value
+			g.stat = value & 0x78
 		case SCROLLY:
 			g.scrollY = value
 		case SCROLLX:
@@ -384,7 +383,11 @@ func (g *GPU) Read(addr types.Word) byte {
 		case LCDC:
 			return g.lcdc
 		case STAT:
-			return (byte(g.mode) | g.stat&0xF8)
+			status := 0x80 | g.stat | g.mode
+			if g.Read(LY) == g.lyc {
+				status |= 0x04
+			}
+			return status
 		case SCROLLY:
 			return g.scrollY
 		case SCROLLX:

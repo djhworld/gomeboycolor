@@ -89,10 +89,13 @@ func (c *Cartridge) Init(rom []byte) error {
 		c.Type = v
 	}
 
-	if romSize := rom[0x0148]; romSize > 0x06 {
-		return errors.New(fmt.Sprintf("Handling for ROM size id: 0x%X is currently unimplemented", romSize))
-	} else {
-		c.ROMSize = 0x8000 << romSize
+	romSizeID := rom[0x0148]
+	if romSizeID > 0x08 {
+		return fmt.Errorf("Handling for ROM size id: 0x%X is currently unimplemented", romSizeID)
+	}
+	c.ROMSize = 0x8000 << romSizeID
+	if len(rom) < c.ROMSize {
+		return fmt.Errorf("ROM size %d is smaller than the %d bytes declared in the header", len(rom), c.ROMSize)
 	}
 
 	switch rom[0x0149] {

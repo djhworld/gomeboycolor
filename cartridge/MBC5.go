@@ -9,7 +9,7 @@ import (
 	"github.com/djhworld/gomeboycolor/utils"
 )
 
-//Represents MBC5
+// Represents MBC5
 type MBC5 struct {
 	Name            string
 	romBank0        []byte
@@ -41,7 +41,8 @@ func NewMBC5(rom []byte, romSize int, ramSize int, hasBattery bool) *MBC5 {
 		m.ramBanks = populateRAMBanks(16)
 	}
 
-	m.selectedROMBank = 0
+	m.ROMBLower = 1
+	m.selectedROMBank = 1
 	m.romBank0 = rom[0x0000:0x4000]
 	m.romBanks = populateROMBanks(rom, m.ROMSize/0x4000)
 
@@ -78,7 +79,7 @@ func (m *MBC5) Write(addr types.Word, value byte) {
 		m.ROMBLower = types.Word(value)
 		m.switchROMBank(int(m.ROMBLower | m.ROMBHigher<<8))
 	case addr >= 0x3000 && addr <= 0x3FFF:
-		//lowest bit of this value allows you to select banks > 256
+		// The lowest bit selects ROM banks 256 through 511.
 		m.ROMBHigher = types.Word(value & 0x01)
 		m.switchROMBank(int(m.ROMBLower | m.ROMBHigher<<8))
 	case addr >= 0x4000 && addr <= 0x5FFF:
@@ -99,7 +100,7 @@ func (m *MBC5) Read(addr types.Word) byte {
 	//Switchable ROM BANK
 	if addr >= 0x4000 && addr < 0x8000 {
 		if m.selectedROMBank == 0 {
-			return m.romBank0[addr]
+			return m.romBank0[addr-0x4000]
 		}
 		return m.romBanks[m.selectedROMBank][addr-0x4000]
 	}
@@ -115,7 +116,8 @@ func (m *MBC5) Read(addr types.Word) byte {
 }
 
 func (m *MBC5) switchROMBank(bank int) {
-	m.selectedROMBank = bank
+	// Smaller ROMs ignore bank bits that are not wired to the ROM chip.
+	m.selectedROMBank = bank & (len(m.romBanks) - 1)
 }
 
 func (m *MBC5) switchRAMBank(bank int) {
