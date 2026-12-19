@@ -11,7 +11,7 @@ Available frontends:
 
 * [gomeboycolor-glfw](https://github.com/djhworld/gomeboycolor-glfw) - Uses `libglfw` to provide you a native, windowed version of the emulator.
 * [gomeboycolor-wasm](https://github.com/djhworld/gomeboycolor-wasm) - WebAssembly frontend to support playing in the browser
-* [\_examples](https://github.com/djhworld/gomeboycolor/tree/master/_examples) - Uses [tcell](https://github.com/gdamore/tcell) to render the emulator in your terminal.
+* [Terminal frontend](frontends/terminal/) - Uses [tcell](https://github.com/gdamore/tcell) to render the emulator in your terminal.
 
 
 You are welcome to visit the github page for this project by [clicking here](http://djhworld.github.io/gomeboycolor)
@@ -26,15 +26,15 @@ This module will emulate the hardware of the Gameboy Color.
 
 You can write a 'frontend' to receive the screen data and render it to a medium of your choosing, along with handling keyboard inputs, and something to handle saving battery saves.
 
-See the [\_examples](https://github.com/djhworld/gomeboycolor/tree/master/_examples)  directory for a simple example of how to write a frontend. Alternatively, look at the 'Available frontends' above.
+See the [terminal frontend source](frontends/terminal/) for an example of how to write a frontend.
 
 
 ### Features?
 
-* ✅ **Full emulator save states.** The terminal's [`-resume` mode](_examples/README.md#resume-on-startup) loads a gzip-compressed JSON snapshot on startup. Press `Esc` to save and quit or `Q` to quit without writing a snapshot.
+* ✅ **Full emulator save states.** The terminal's [`-resume` mode](frontends/terminal/README.md#resume-on-startup) loads a gzip-compressed JSON snapshot on startup. Press `Esc` to save and quit or `Q` to quit without writing a snapshot.
 * ✅ **Battery-backed saves.** Preserve in-game saves for cartridges with battery-backed RAM. The terminal loads and writes these saves by default.
 * ✅ **Stereo audio.** Emulates both pulse channels, the wave channel, and the noise channel. Terminal audio is enabled by default via `ffplay` and can be disabled with `-nosound`.
-* ✅ **Terminal graphics and input.** Displays the native 160×144 framebuffer in Rex, Kitty, and Ghostty. The terminal handles simultaneous button holds and releases when it receives key-release events. See the [terminal frontend guide](_examples/README.md).
+* ✅ **Terminal graphics and input.** Displays the native 160×144 framebuffer in Rex, Kitty, and Ghostty. The terminal handles simultaneous button holds and releases when it receives key-release events. See the [terminal frontend guide](frontends/terminal/README.md).
 * ✅ **CPU and memory timing.** Passes blargg's CPU instruction and memory timing tests.
 * ⚠️ **Compatibility limits.** Some games may still have issues. MBC3 real-time clock support is pending.
 

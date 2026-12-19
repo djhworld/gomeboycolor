@@ -7,7 +7,7 @@ require (
 	github.com/gdamore/tcell/v3 v3.6.0
 )
 
-replace github.com/djhworld/gomeboycolor => ..
+replace github.com/djhworld/gomeboycolor => ../..
 
 require (
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect

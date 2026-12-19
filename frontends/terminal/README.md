@@ -1,6 +1,6 @@
-This is an example of how to write a frontend for the emulator. 
+# Terminal frontend
 
-It uses [tcell](https://github.com/gdamore/tcell) to render the screen to your terminal and handle keyboard input. The text renderer requires 256-colour support.
+The terminal frontend uses [tcell](https://github.com/gdamore/tcell) to render the screen and handle keyboard input. The text renderer requires 256-colour support.
 
 Rex, Kitty, and Ghostty display the full 160×144 bitmap using the Kitty graphics protocol and fit it to the pane. Other terminals draw one pixel per character cell and need 160 columns by 144 rows to show the whole screen.
 
@@ -11,8 +11,10 @@ Rex, Kitty, and Ghostty display the full 160×144 bitmap using the Kitty graphic
 ## How to run
 
 Sound is enabled by default and requires `ffplay` from FFmpeg on your `PATH`.
+From the repository root, enter `frontends/terminal` to run the frontend against the emulator in your checkout.
 
 ```
+cd frontends/terminal
 go run . <path-to-rom-file>
 ```
 
@@ -21,9 +23,6 @@ Press `Esc` or `Q` to quit. To run without audio, pass `-nosound`.
 ```
 go run . -nosound <path-to-rom-file>
 ```
-
-The example uses the emulator from the parent directory. Keep `_examples` in
-the checkout so it picks up the local sound engine.
 
 ## Controls
 
