@@ -30,7 +30,7 @@ const (
 	TILEDATA1            = 0x8000
 )
 
-//Standard graphics register addresses
+// Standard graphics register addresses
 const (
 	LCDC            types.Word = 0xFF40
 	STAT                       = 0xFF41
@@ -101,13 +101,13 @@ type GPU struct {
 	bgPalette      Palette
 	objectPalettes [2]Palette
 
-	cgbBackgroundPalettes             [8]CGBPalette
-	cgbObjectPalettes                 [8]CGBPalette
-	cgbBGPWriteSpecReg                CGBPaletteSpecRegister
-	cgbBGPWriteDataRegister           byte
-	cgbOBJPWriteSpecReg               CGBPaletteSpecRegister
-	cgbOBJPWriteDataRegister          byte
-	cgbScreenPixelBackgroundTileAttrs [144][160]*CGBBackgroundTileAttrs
+	cgbBackgroundPalettes    [8]CGBPalette
+	cgbObjectPalettes        [8]CGBPalette
+	cgbBGPWriteSpecReg       CGBPaletteSpecRegister
+	cgbBGPWriteDataRegister  byte
+	cgbOBJPWriteSpecReg      CGBPaletteSpecRegister
+	cgbOBJPWriteDataRegister byte
+	cgbBackgroundPriority    [144][160]bool
 }
 
 func NewGPU() *GPU {
@@ -163,13 +163,6 @@ func (g *GPU) updateMode(m byte) {
 	g.mode = m
 	for _, observer := range g.observers {
 		observer.OnGPUModeChange(g.mode)
-	}
-}
-
-func (g *GPU) updateDisplayState(value byte) {
-	g.displayOn = (value & 0x80) == 0x80 //bit 7
-	for _, observer := range g.observers {
-		observer.OnDisplayChange(g.displayOn)
 	}
 }
 
@@ -272,7 +265,40 @@ func (g *GPU) HblankLCDInterruptEnabled() bool {
 	return (g.Read(STAT) & 0x08) == 0x08
 }
 
-//Called from mmu
+func (g *GPU) setLCDControl(value byte) {
+	g.lcdc = value
+	g.displayOn = value&0x80 != 0
+	if value&0x40 == 0x40 { //bit 6
+		g.windowTilemap = TILEMAP1
+	} else {
+		g.windowTilemap = TILEMAP0
+	}
+
+	g.windowOn = value&0x20 == 0x20 //bit 5
+
+	if value&0x10 == 0x10 { //bit 4
+		g.tileDataSelect = TILEDATA1
+	} else {
+		g.tileDataSelect = TILEDATA0
+	}
+
+	if value&0x08 == 0x08 { //bit 3
+		g.bgTilemap = TILEMAP1
+	} else {
+		g.bgTilemap = TILEMAP0
+	}
+
+	if value&0x04 == 0x04 { //bit 2
+		g.spriteSizeMode = Sprite8x16Mode
+	} else {
+		g.spriteSizeMode = Sprite8x8Mode
+	}
+
+	g.spritesOn = value&0x02 == 0x02 //bit 1
+	g.bgrdOn = value&0x01 == 0x01    //bit 0
+}
+
+// Called from mmu
 func (g *GPU) Write(addr types.Word, value byte) {
 	switch {
 	case addr >= 0x8000 && addr <= 0x9FFF:
@@ -283,38 +309,10 @@ func (g *GPU) Write(addr types.Word, value byte) {
 	default:
 		switch addr {
 		case LCDC:
-			g.lcdc = value
-
-			g.updateDisplayState(value)
-
-			if value&0x40 == 0x40 { //bit 6
-				g.windowTilemap = TILEMAP1
-			} else {
-				g.windowTilemap = TILEMAP0
+			g.setLCDControl(value)
+			for _, observer := range g.observers {
+				observer.OnDisplayChange(g.displayOn)
 			}
-
-			g.windowOn = value&0x20 == 0x20 //bit 5
-
-			if value&0x10 == 0x10 { //bit 4
-				g.tileDataSelect = TILEDATA1
-			} else {
-				g.tileDataSelect = TILEDATA0
-			}
-
-			if value&0x08 == 0x08 { //bit 3
-				g.bgTilemap = TILEMAP1
-			} else {
-				g.bgTilemap = TILEMAP0
-			}
-
-			if value&0x04 == 0x04 { //bit 2
-				g.spriteSizeMode = Sprite8x16Mode
-			} else {
-				g.spriteSizeMode = Sprite8x8Mode
-			}
-
-			g.spritesOn = value&0x02 == 0x02 //bit 1
-			g.bgrdOn = value&0x01 == 0x01    //bit 0
 		case STAT:
 			g.stat = value & 0x78
 		case SCROLLY:
@@ -372,7 +370,7 @@ func (g *GPU) Write(addr types.Word, value byte) {
 	}
 }
 
-//Called from mmu
+// Called from mmu
 func (g *GPU) Read(addr types.Word) byte {
 	switch {
 	case addr >= 0x8000 && addr <= 0x9FFF:
@@ -476,26 +474,26 @@ func (g *GPU) UpdateSprite(addr types.Word, value byte) {
 	}
 }
 
-//Update the tile at address with value
+// Update the tile at address with value
 func (g *GPU) UpdateTile(addr types.Word, value byte, bank byte) {
 	//get the ID of the tile being updated (between 0 and 383)
 	var tileId types.Word = ((addr & 0x1FFF) >> 4) & 511
 	g.rawTiledata[bank][tileId][addr%16] = value
 
-	recalcTile := func(rawtile RawTile) Tile {
-		var tile Tile
-		for tileY := 0; tileY < 8; tileY++ {
-			lineLo, lineHi := int(rawtile[tileY*2]), int(rawtile[(tileY*2)+1])
-			var tileX uint = 0
-			for ; tileX < 8; tileX++ {
-				tile[tileY][tileX] = ((lineLo >> (7 - tileX) & 1) | (lineHi>>(7-tileX)&1)<<1)
-			}
-		}
+	g.tiledata[bank][tileId] = decodeTile(g.rawTiledata[bank][tileId])
+}
 
-		return tile
+func decodeTile(rawtile RawTile) Tile {
+	var tile Tile
+	for tileY := 0; tileY < 8; tileY++ {
+		lineLo, lineHi := int(rawtile[tileY*2]), int(rawtile[(tileY*2)+1])
+		var tileX uint = 0
+		for ; tileX < 8; tileX++ {
+			tile[tileY][tileX] = ((lineLo >> (7 - tileX) & 1) | (lineHi>>(7-tileX)&1)<<1)
+		}
 	}
 
-	g.tiledata[bank][tileId] = recalcTile(g.rawTiledata[bank][tileId])
+	return tile
 }
 
 func (g *GPU) RenderBackgroundScanline() {
@@ -547,7 +545,7 @@ func (g *GPU) drawCGBScanline(tilemapOffset, lineOffset types.Word, screenX, til
 		//draw the pixel to the screenData data buffer (running through the color palette)
 		g.screenData[g.ly][screenX] = g.cgbBackgroundPalettes[tileInfo.PaletteNo][g.currentTileLineDotData[tileX]].ToRGB()
 		g.rawScreenDotData[g.ly][screenX] = g.currentTileLineDotData[tileX]
-		g.cgbScreenPixelBackgroundTileAttrs[g.ly][screenX] = tileInfo
+		g.cgbBackgroundPriority[g.ly][screenX] = tileInfo.HasPriority
 
 		//move along line in tile until you reach the end
 		tileX++
@@ -583,7 +581,7 @@ func (g *GPU) drawNonCGBScanline(tilemapOffset, lineOffset types.Word, screenX, 
 	}
 }
 
-//method to calculate the tilenumber within the tilemap
+// method to calculate the tilenumber within the tilemap
 func (g *GPU) calculateTileNo(tilemapOffset types.Word, lineOffset types.Word) int {
 	tileId := int(g.Read(types.Word(tilemapOffset + lineOffset)))
 
@@ -596,7 +594,7 @@ func (g *GPU) calculateTileNo(tilemapOffset types.Word, lineOffset types.Word) i
 	return tileId
 }
 
-//CGB has additional attributes in bank 1 for each background tile
+// CGB has additional attributes in bank 1 for each background tile
 func (g *GPU) getCGBBackgroundTileAttrs(tilemapOffset types.Word, lineOffset types.Word) (int, *CGBBackgroundTileAttrs) {
 	if g.RunningColorGBHardware {
 		var currentSelectedBankTmp byte = g.cgbVramBankSelectionRegister
@@ -672,7 +670,7 @@ func (g *GPU) RenderSpritesOnScanline() {
 	}
 }
 
-//TODO: Sprite precedence rules
+// TODO: Sprite precedence rules
 // Draws a tile for the given sprite. Only draws one tile
 func (g *GPU) DrawSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) {
 	if g.RunningColorGBHardware {
@@ -698,7 +696,7 @@ func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) 
 					if g.bgrdOn {
 						bgDotData := g.rawScreenDotData[adjY][adjX]
 						objDotData := g.currentTileLineDotData[tileX]
-						result := calculateObjToBackgroundPriority(g.cgbScreenPixelBackgroundTileAttrs[adjY][adjX].HasPriority, s.SpriteAttributes().SpriteHasPriority, bgDotData, objDotData)
+						result := calculateObjToBackgroundPriority(g.cgbBackgroundPriority[adjY][adjX], s.SpriteAttributes().SpriteHasPriority, bgDotData, objDotData)
 						if result != OBJ_PRIORITY {
 							continue
 						}
@@ -743,7 +741,7 @@ func (g *GPU) byteToPalette(b byte) Palette {
 	return palette
 }
 
-//debug helpers
+// debug helpers
 func (g *GPU) DumpTiles() [512][8][8]types.RGB {
 	fmt.Println("Dumping", len(g.tiledata[0]), "tiles")
 	var out [512][8][8]types.RGB

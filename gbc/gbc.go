@@ -48,6 +48,7 @@ type GomeboyColor struct {
 	stopped      bool
 }
 
+// Init constructs an emulator. A nil saveStore disables battery save I/O.
 func Init(cart *cartridge.Cartridge, saveStore saves.Store, conf *config.Config, ioHandler inputoutput.IOHandler) (*GomeboyColor, error) {
 	var gbc *GomeboyColor = newGomeboyColor(cart, conf, saveStore, ioHandler)
 
@@ -76,23 +77,15 @@ func Init(cart *cartridge.Cartridge, saveStore saves.Store, conf *config.Config,
 		}
 	}
 
-	//load RAM into MBC (if supported)
-	r, err := gbc.saveStore.Open(cart.ID)
-	if err == nil {
-		gbc.mmu.LoadCartridgeRam(r)
-		if err := r.Close(); err != nil {
-			log.Printf("Could not close the battery save for %s: %v", cart.ID, err)
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		log.Printf("Could not open the battery save for %s: %v", cart.ID, err)
+	if saveStore != nil {
+		gbc.loadBatteryRAM()
 	}
 
 	gbc.gpu.LinkScreen(gbc.io.GetScreenOutputChannel())
 
 	gbc.setupBoot()
 
-	err = gbc.io.Init(gbc.config.Title, gbc.config.ScreenSize, gbc.onClose)
-	if err != nil {
+	if err := gbc.io.Init(gbc.config.Title, gbc.config.ScreenSize, gbc.onClose); err != nil {
 		log.Fatalln("io init failure\n\t", err)
 	}
 
@@ -312,10 +305,24 @@ func (gbc *GomeboyColor) setupWithoutBoot() {
 }
 
 func (gbc *GomeboyColor) onClose() {
-	if err := gbc.saveBatteryRAM(); err != nil {
-		log.Printf("Could not write the battery save for %s: %v", gbc.cart.ID, err)
+	if gbc.saveStore != nil {
+		if err := gbc.saveBatteryRAM(); err != nil {
+			log.Printf("Could not write the battery save for %s: %v", gbc.cart.ID, err)
+		}
 	}
 	gbc.stopped = true
+}
+
+func (gbc *GomeboyColor) loadBatteryRAM() {
+	r, err := gbc.saveStore.Open(gbc.cart.ID)
+	if err == nil {
+		gbc.mmu.LoadCartridgeRam(r)
+		if err := r.Close(); err != nil {
+			log.Printf("Could not close the battery save for %s: %v", gbc.cart.ID, err)
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("Could not open the battery save for %s: %v", gbc.cart.ID, err)
+	}
 }
 
 func (gbc *GomeboyColor) saveBatteryRAM() error {

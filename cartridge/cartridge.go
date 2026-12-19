@@ -2,6 +2,7 @@ package cartridge
 
 import (
 	"crypto/md5"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,7 @@ type Cartridge struct {
 	Name       string
 	MBC        MemoryBankController
 	ID         string
+	romHash    [sha256.Size]byte
 }
 
 func NewCartridge(romName string, romContents []byte) (*Cartridge, error) {
@@ -130,7 +132,13 @@ func (c *Cartridge) Init(rom []byte) error {
 		return errors.New("Error: Cartridge type " + utils.ByteToString(c.Type.ID) + " is currently unsupported")
 	}
 
+	c.romHash = sha256.Sum256(rom)
 	return nil
+}
+
+// ROMHash identifies the full ROM contents independently of the battery-save ID.
+func (c *Cartridge) ROMHash() string {
+	return fmt.Sprintf("%x", c.romHash)
 }
 
 func (c *Cartridge) SaveRam(writer io.Writer) error {
