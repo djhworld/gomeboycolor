@@ -31,12 +31,12 @@ See the [\_examples](https://github.com/djhworld/gomeboycolor/tree/master/_examp
 
 ### Features?
 
-* ⚠️ Mostly works. It is not a perfect emulator by any means and some games might not function correctly.
-  * ✅ blargg CPU tests pass
-  * ✅ blargg memory timing tests pass
-* ✅ Supports battery saves for ROMS that allow you to save state
-* ✅ Stereo audio from the two pulse channels, wave channel, and noise channel in frontends with audio output
-* ⚠️  Does not support RTC clock on MBC3 (although games can still be played)
+* ✅ **Full emulator save states.** The terminal's [`-resume` mode](_examples/README.md#resume-on-startup) loads a gzip-compressed JSON snapshot on startup. Press `Esc` to save and quit or `Q` to quit without writing a snapshot.
+* ✅ **Battery-backed saves.** Preserve in-game saves for cartridges with battery-backed RAM. The terminal loads and writes these saves by default.
+* ✅ **Stereo audio.** Emulates both pulse channels, the wave channel, and the noise channel. Terminal audio is enabled by default via `ffplay` and can be disabled with `-nosound`.
+* ✅ **Terminal graphics and input.** Displays the native 160×144 framebuffer in Rex, Kitty, and Ghostty. The terminal handles simultaneous button holds and releases when it receives key-release events. See the [terminal frontend guide](_examples/README.md).
+* ✅ **CPU and memory timing.** Passes blargg's CPU instruction and memory timing tests.
+* ⚠️ **Compatibility limits.** Some games may still have issues. MBC3 real-time clock support is pending.
 
 
 ### How do I build it?
