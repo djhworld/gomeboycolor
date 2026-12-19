@@ -104,17 +104,20 @@ func run(romFile string, sound, resume bool) (runErr error) {
 
 	ioDone := make(chan struct{})
 	emulationDone := make(chan struct{})
+	skipSnapshot := false
 	go func() {
 		defer close(emulationDone)
 		emulator.Run(func(frame func()) {
 			runFrame(func() {
-				quit := ioHandler.updateButtons(time.Now())
+				action := ioHandler.updateButtons(time.Now())
+				quit := action != continueEmulation
 				select {
 				case <-audioDone:
 					quit = true
 				default:
 				}
 				if quit {
+					skipSnapshot = action == quitWithoutSnapshot
 					// Stop between frames so shutdown can persist a consistent state.
 					ioHandler.StopChannel <- 1
 					<-ioDone
@@ -127,7 +130,7 @@ func run(romFile string, sound, resume bool) (runErr error) {
 	emulator.RunIO()
 	close(ioDone)
 	<-emulationDone
-	if resume {
+	if resume && !skipSnapshot {
 		if err := saveStateToDisk(emulator, store, cart.ROMHash()); err != nil {
 			return fmt.Errorf("save emulator state: %w", err)
 		}

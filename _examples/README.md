@@ -16,7 +16,7 @@ Sound is enabled by default and requires `ffplay` from FFmpeg on your `PATH`.
 go run . <path-to-rom-file>
 ```
 
-Press `Esc` to quit. To run without audio, pass `-nosound`.
+Press `Esc` or `Q` to quit. To run without audio, pass `-nosound`.
 
 ```
 go run . -nosound <path-to-rom-file>
@@ -36,7 +36,7 @@ starts.
 ## Battery saves
 
 Without `-resume`, battery-backed cartridge RAM is loaded when you open a ROM
-and written when you press `Esc` to quit. Saves use the cartridge ID as the
+and written on clean exit. Saves use the cartridge ID as the
 `.sav` filename.
 
 - macOS uses `~/Library/Application Support/gomeboycolor/saves/`.
@@ -50,10 +50,10 @@ and written when you press `Esc` to quit. Saves use the cartridge ID as the
 go run . -resume <path-to-rom-file>
 ```
 
-With `-resume`, the emulator loads the ROM's last full state on startup and saves
-the current state when you press `Esc` to quit. If no state exists, the ROM boots
-normally. This mode skips battery save loading and writing because the snapshot
-already includes cartridge RAM.
+With `-resume`, the emulator loads the ROM's last full state on startup. Press
+`Esc` to quit and save the current state, or `Q` to quit without writing a
+snapshot. If no state exists, the ROM boots normally. This mode skips battery
+save loading and writing because the snapshot already includes cartridge RAM.
 
 Each ROM has one gzip-compressed JSON snapshot in the save directory. The
 filename is the ROM's SHA-256 hash followed by `.state.json.gz`.

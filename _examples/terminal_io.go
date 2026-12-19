@@ -25,6 +25,14 @@ var DummyControlScheme inputoutput.ControlScheme = inputoutput.ControlScheme{
 // Terminals that only send presses use auto-repeat to keep a button held.
 const keyRepeatTimeout = 100 * time.Millisecond
 
+type terminalAction int
+
+const (
+	continueEmulation terminalAction = iota
+	quitNormally
+	quitWithoutSnapshot
+)
+
 type terminalButton struct {
 	pressedThisFrame bool
 	releaseAt        time.Time
@@ -91,7 +99,7 @@ func (i *TerminalIO) openScreen() error {
 
 // Read input on the emulation goroutine so joypad updates and interrupts are
 // applied before the CPU runs the next frame.
-func (i *TerminalIO) updateButtons(now time.Time) (quit bool) {
+func (i *TerminalIO) updateButtons(now time.Time) terminalAction {
 	for key, button := range i.heldButtons {
 		if !button.releaseAt.IsZero() && !now.Before(button.releaseAt) {
 			i.KeyHandler.KeyUp(key)
@@ -106,8 +114,13 @@ func (i *TerminalIO) updateButtons(now time.Time) (quit bool) {
 	for range len(i.keyEvents) {
 		switch event := (<-i.keyEvents).(type) {
 		case *tcell.EventKey:
-			if event.Key() == tcell.KeyEscape && event.Pressed() {
-				return true
+			if event.Pressed() {
+				switch {
+				case event.Key() == tcell.KeyEscape:
+					return quitNormally
+				case event.Key() == tcell.KeyRune && strings.EqualFold(event.Str(), "q"):
+					return quitWithoutSnapshot
+				}
 			}
 			i.updateButton(event, now)
 		case *tcell.EventFocus:
@@ -119,7 +132,7 @@ func (i *TerminalIO) updateButtons(now time.Time) (quit bool) {
 			}
 		}
 	}
-	return false
+	return continueEmulation
 }
 
 func (i *TerminalIO) updateButton(event *tcell.EventKey, now time.Time) {

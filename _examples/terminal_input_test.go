@@ -91,3 +91,22 @@ func TestTerminalUsesRepeatTimeoutWithoutReleaseEvents(t *testing.T) {
 		t.Fatalf("joypad interrupts = %d, want one for each new press", *interrupts)
 	}
 }
+
+func TestTerminalQuitKeys(t *testing.T) {
+	terminal, events, _ := testTerminalInput(true)
+	now := time.Now()
+	for _, tc := range []struct {
+		event *tcell.EventKey
+		want  terminalAction
+	}{
+		{tcell.NewEventKeyEx(tcell.KeyRune, "q", tcell.ModNone, false, tcell.KeyQ, 1), continueEmulation},
+		{tcell.NewEventKey(tcell.KeyRune, "q", tcell.ModNone), quitWithoutSnapshot},
+		{tcell.NewEventKey(tcell.KeyRune, "Q", tcell.ModShift), quitWithoutSnapshot},
+		{tcell.NewEventKey(tcell.KeyEscape, "", tcell.ModNone), quitNormally},
+	} {
+		events <- tc.event
+		if got := terminal.updateButtons(now); got != tc.want {
+			t.Errorf("%s returned %v, want %v", tc.event.Name(), got, tc.want)
+		}
+	}
+}
