@@ -9,5 +9,4 @@ require (
 	gopkg.in/urfave/cli.v1 v1.20.0
 )
 
-//replace this if working on gomeboycolor library locally
-//replace github.com/djhworld/gomeboycolor => ../gomeboycolor
+replace github.com/djhworld/gomeboycolor => ../..
