@@ -5,7 +5,7 @@ It uses [tcell](https://github.com/gdamore/tcell) to render the screen to your t
 Rex, Kitty, and Ghostty display the full 160×144 bitmap using the Kitty graphics protocol and fit it to the pane. Other terminals draw one pixel per character cell and need 160 columns by 144 rows to show the whole screen.
 
 
-![screenshot](https://github.com/djhworld/gomeboycolor/raw/master/_examples/terminal.png)
+![Pokémon Gold running in Ghostty with Kitty graphics](terminal.png)
 
 
 ## How to run
