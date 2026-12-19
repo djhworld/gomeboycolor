@@ -1,9 +1,11 @@
 package main
 
 import (
-	"bufio"
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"runtime"
@@ -13,22 +15,24 @@ import (
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
+	"github.com/djhworld/gomeboycolor/saves"
 )
 
 func main() {
 	runtime.GOMAXPROCS(runtime.NumCPU())
 
 	noSound := flag.Bool("nosound", false, "disable emulator audio")
+	resume := flag.Bool("resume", false, "load and save the full emulator state instead of battery saves")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		log.Fatalf("ERROR: %v", errors.New("Please specify the location of a ROM to boot"))
 	}
-	if err := run(flag.Arg(0), !*noSound); err != nil {
+	if err := run(flag.Arg(0), !*noSound, *resume); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(romFile string, sound bool) (runErr error) {
+func run(romFile string, sound, resume bool) (runErr error) {
 	// 1. Setup configuration
 	conf := &config.Config{
 		Title:         "dummmy gomeboycolor",
@@ -72,12 +76,30 @@ func run(romFile string, sound bool) (runErr error) {
 		defer func() { runErr = errors.Join(runErr, audio.close()) }()
 	}
 
-	emulator, err := gbc.Init(cart, store, conf, ioHandler)
+	var batteryStore saves.Store
+	if !resume {
+		batteryStore = store
+	}
+	emulator, err := gbc.Init(cart, batteryStore, conf, ioHandler)
 	if err != nil {
 		return err
 	}
 	if audio != nil {
 		emulator.SetAudioOutput(audio.writeSamples)
+	}
+	if resume {
+		err := loadStateFromDisk(emulator, store, cart.ROMHash())
+		switch {
+		case err == nil:
+			ioHandler.KeyHandler.ReleaseAll()
+		case errors.Is(err, os.ErrNotExist):
+			log.Println("No compressed emulator state found. Booting normally.")
+		default:
+			return fmt.Errorf("load emulator state: %w", err)
+		}
+	}
+	if err := ioHandler.openScreen(); err != nil {
+		return fmt.Errorf("open terminal screen: %w", err)
 	}
 
 	ioDone := make(chan struct{})
@@ -93,7 +115,7 @@ func run(romFile string, sound bool) (runErr error) {
 				default:
 				}
 				if quit {
-					// Let the I/O loop save cartridge RAM between frames.
+					// Stop between frames so shutdown can persist a consistent state.
 					ioHandler.StopChannel <- 1
 					<-ioDone
 					return
@@ -105,6 +127,11 @@ func run(romFile string, sound bool) (runErr error) {
 	emulator.RunIO()
 	close(ioDone)
 	<-emulationDone
+	if resume {
+		if err := saveStateToDisk(emulator, store, cart.ROMHash()); err != nil {
+			return fmt.Errorf("save emulator state: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -123,7 +150,7 @@ func pacedFrameRunner() func(func()) {
 }
 
 func createCartridge(romFilename string) (*cartridge.Cartridge, error) {
-	romContents, err := retrieveROM(romFilename)
+	romContents, err := os.ReadFile(romFilename)
 	if err != nil {
 		return nil, err
 	}
@@ -131,24 +158,39 @@ func createCartridge(romFilename string) (*cartridge.Cartridge, error) {
 	return cartridge.NewCartridge(romFilename, romContents)
 }
 
-func retrieveROM(filename string) ([]byte, error) {
-	file, err := os.Open(filename)
-
+func saveStateToDisk(emulator *gbc.GomeboyColor, store *fileStore, romHash string) error {
+	var data bytes.Buffer
+	compressed := gzip.NewWriter(&data)
+	encodeErr := emulator.SaveState(compressed)
+	if err := errors.Join(encodeErr, compressed.Close()); err != nil {
+		return err
+	}
+	file, err := store.createState(romHash)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	_, writeErr := data.WriteTo(file)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	log.Printf("Flushed emulator state to %q", file.destination)
+	return nil
+}
+
+func loadStateFromDisk(emulator *gbc.GomeboyColor, store *fileStore, romHash string) error {
+	file, err := store.openState(romHash)
+	if err != nil {
+		return err
 	}
 	defer file.Close()
-
-	stats, statsErr := file.Stat()
-	if statsErr != nil {
-		return nil, statsErr
+	compressed, err := gzip.NewReader(file)
+	if err != nil {
+		return err
 	}
-
-	size := stats.Size()
-	bytes := make([]byte, size)
-
-	bufr := bufio.NewReader(file)
-	_, err = bufr.Read(bytes)
-
-	return bytes, err
+	defer compressed.Close()
+	if err := emulator.LoadState(compressed); err != nil {
+		return err
+	}
+	log.Printf("Reloaded emulator state from %q", file.Name())
+	return nil
 }

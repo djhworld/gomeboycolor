@@ -58,11 +58,12 @@ func NewTerminalIO(frameRateLock int64, headless bool, displayFps bool) *Termina
 
 func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) error {
 	i.OnCloseHandler = onCloseHandler
-
-	// 1. Initialise key handler with control scheme
 	i.KeyHandler.Init(DummyControlScheme)
+	return nil
+}
 
-	// 2. Initialise tcell screen
+// openScreen switches to the game display after startup logging is complete.
+func (i *TerminalIO) openScreen() error {
 	screen, err := tcell.NewScreen(tcell.OptAdvancedKeys(true))
 	if err != nil {
 		return err
@@ -75,7 +76,6 @@ func (i *TerminalIO) Init(title string, screenSize int, onCloseHandler func()) e
 	screen.Clear()
 	screen.EnableFocus()
 
-	// 3. Initialise display
 	err = i.terminalDisplay.init(screen)
 	if err != nil {
 		return err

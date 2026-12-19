@@ -35,13 +35,28 @@ starts.
 
 ## Battery saves
 
-Battery-backed cartridge RAM is loaded when you open a ROM and written when
-you press `Esc` to quit. Saves use the cartridge ID as the `.sav` filename.
+Without `-resume`, battery-backed cartridge RAM is loaded when you open a ROM
+and written when you press `Esc` to quit. Saves use the cartridge ID as the
+`.sav` filename.
 
 - macOS uses `~/Library/Application Support/gomeboycolor/saves/`.
 - Linux uses `$XDG_DATA_HOME/gomeboycolor/saves/`, with
   `~/.local/share/gomeboycolor/saves/` as the default.
 - Windows uses `%AppData%\gomeboycolor\saves\`.
+
+## Resume on startup
+
+```
+go run . -resume <path-to-rom-file>
+```
+
+With `-resume`, the emulator loads the ROM's last full state on startup and saves
+the current state when you press `Esc` to quit. If no state exists, the ROM boots
+normally. This mode skips battery save loading and writing because the snapshot
+already includes cartridge RAM.
+
+Each ROM has one gzip-compressed JSON snapshot in the save directory. The
+filename is the ROM's SHA-256 hash followed by `.state.json.gz`.
 
 ## Overview of files
 
@@ -57,7 +72,7 @@ Streams the emulator's stereo PCM to `ffplay` for local playback.
 
 ### file\_store.go
 
-Opens and replaces battery save files in the platform's per-user data directory.
+Opens and replaces battery saves and save-state files in the platform's per-user data directory.
 
 ### main.go
 

@@ -12,6 +12,8 @@ type fileStore struct {
 	dir string
 }
 
+const stateExtension = ".state.json.gz"
+
 func newFileStore() (*fileStore, error) {
 	base, err := userDataDir()
 	if err != nil {
@@ -44,14 +46,26 @@ func (s *fileStore) Open(game string) (io.ReadCloser, error) {
 }
 
 func (s *fileStore) Create(game string) (io.WriteCloser, error) {
+	return s.create(game + ".sav")
+}
+
+func (s *fileStore) openState(romHash string) (*os.File, error) {
+	return os.Open(filepath.Join(s.dir, romHash+stateExtension))
+}
+
+func (s *fileStore) createState(romHash string) (*saveFile, error) {
+	return s.create(romHash + stateExtension)
+}
+
+func (s *fileStore) create(filename string) (*saveFile, error) {
 	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return nil, err
 	}
-	file, err := os.CreateTemp(s.dir, game+"-*.tmp")
+	file, err := os.CreateTemp(s.dir, filename+"-*.tmp")
 	if err != nil {
 		return nil, err
 	}
-	return &saveFile{file: file, destination: filepath.Join(s.dir, game+".sav")}, nil
+	return &saveFile{file: file, destination: filepath.Join(s.dir, filename)}, nil
 }
 
 type saveFile struct {
