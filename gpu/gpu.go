@@ -562,7 +562,7 @@ func (g *GPU) DrawScanline(tilemapOffset, lineOffset types.Word, screenX, tileX,
 
 func (g *GPU) drawCGBScanline(tilemapOffset, lineOffset types.Word, screenX, tileX, tileY int) {
 	for screenX < DISPLAY_WIDTH {
-		tileNumber, tileInfo := g.getCGBBackgroundTileAttrs(tilemapOffset, lineOffset)
+		tileNumber, tileInfo := g.getCGBBackgroundTileAttrs(tilemapOffset + lineOffset)
 		tile := &g.tiledata[tileInfo.BankNo][tileNumber]
 		formatTileLine(tile, tileY, tileInfo.FlipHorizontally, tileInfo.FlipVertically, g.currentTileLineDotData)
 		palette := &g.cgbBackgroundPalettes[tileInfo.PaletteNo]
@@ -603,39 +603,27 @@ func (g *GPU) drawNonCGBScanline(tilemapOffset, lineOffset types.Word, screenX, 
 	}
 }
 
-// method to calculate the tilenumber within the tilemap
 func (g *GPU) calculateTileNo(tilemapOffset types.Word, lineOffset types.Word) int {
-	tileId := int(g.Read(types.Word(tilemapOffset + lineOffset)))
-
-	//if tile data is 0 then it is signed
-	if g.tileDataSelect == TILEDATA0 {
-		if tileId < 128 {
-			tileId += 256
-		}
-	}
-	return tileId
+	return g.tileDataIndex(g.Read(tilemapOffset + lineOffset))
 }
 
-// CGB has additional attributes in bank 1 for each background tile
-func (g *GPU) getCGBBackgroundTileAttrs(tilemapOffset types.Word, lineOffset types.Word) (int, *CGBBackgroundTileAttrs) {
-	if g.RunningColorGBHardware {
-		var currentSelectedBankTmp byte = g.cgbVramBankSelectionRegister
-
-		//tile number data always comes from bank 0
-		g.cgbVramBankSelectionRegister = 0
-		var tileNo int = g.calculateTileNo(tilemapOffset, lineOffset)
-
-		//tile attribute data always comes from bank 1
-		g.cgbVramBankSelectionRegister = 1
-		var attributeData byte = g.Read(types.Word(tilemapOffset + lineOffset))
-
-		//revert bank selection register to what it was set to previously
-		g.cgbVramBankSelectionRegister = currentSelectedBankTmp
-
-		return tileNo, CGB_BACKGROUND_TILE_ATTRS[attributeData]
-	} else {
-		panic("Cannot call this function, not in color gb mode!")
+func (g *GPU) tileDataIndex(tileID byte) int {
+	if g.tileDataSelect == TILEDATA0 && tileID < 128 {
+		return int(tileID) + 256
 	}
+	return int(tileID)
+}
+
+func (g *GPU) getCGBBackgroundTileAttrs(addr types.Word) (int, *CGBBackgroundTileAttrs) {
+	if addr >= 0x8000 && addr <= 0x9FFF {
+		// CGB tile IDs and attributes come from fixed banks regardless of VBK.
+		offset := addr & 0x1FFF
+		return g.tileDataIndex(g.vram[0][offset]), CGB_BACKGROUND_TILE_ATTRS[g.vram[1][offset]]
+	}
+
+	// Preserve DrawScanline reads outside VRAM, where VBK has no effect.
+	data := g.Read(addr)
+	return g.tileDataIndex(data), CGB_BACKGROUND_TILE_ATTRS[data]
 }
 
 func (g *GPU) RenderSpritesOnScanline() {
