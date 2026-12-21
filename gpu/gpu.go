@@ -126,8 +126,11 @@ func (g *GPU) LinkIRQHandler(m components.IRQHandler) {
 	log.Println(PREFIX, "Linked IRQ Handler to GPU")
 }
 
+// RegisterObserver reports the current display state and mode before future changes.
 func (g *GPU) RegisterObserver(observer GPUObserver) {
 	g.observers = append(g.observers, observer)
+	observer.OnDisplayChange(g.displayOn)
+	observer.OnGPUModeChange(g.mode)
 }
 
 func (g *GPU) Name() string {
@@ -140,7 +143,7 @@ func (g *GPU) Reset() {
 	g.observers = make([]GPUObserver, 0)
 	g.screenData = *new(types.Screen)
 	g.rawScreenDotData = *new([144][160]int)
-	g.mode = 0
+	g.mode = constants.HBLANK_MODE
 	g.ly = 0
 	g.clock = 0
 	g.vBlankInterruptThrown = false
@@ -160,6 +163,9 @@ func (g *GPU) Reset() {
 }
 
 func (g *GPU) updateMode(m byte) {
+	if g.mode == m {
+		return
+	}
 	g.mode = m
 	for _, observer := range g.observers {
 		observer.OnGPUModeChange(g.mode)

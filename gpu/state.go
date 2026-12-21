@@ -122,6 +122,8 @@ func (s spriteState) valid(height int) bool {
 		attrs.NonCGBPaletteSelected >= 0 && attrs.NonCGBPaletteSelected < 2
 }
 
+// Restore installs the saved GPU state without emitting transitions.
+// Stateful observers must be restored from their corresponding snapshots.
 func (g *GPU) Restore(state *State) {
 	g.screenData = state.Screen
 	g.rawScreenDotData = state.ScreenDots

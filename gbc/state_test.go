@@ -9,6 +9,7 @@ import (
 
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
+	"github.com/djhworld/gomeboycolor/constants"
 	"github.com/djhworld/gomeboycolor/dma"
 	"github.com/djhworld/gomeboycolor/gpu"
 	"github.com/djhworld/gomeboycolor/inputoutput"
@@ -131,6 +132,52 @@ func TestJSONStateContinuesVideoAudioAndDMA(t *testing.T) {
 	if !bytes.Equal(takeState(t, original), takeState(t, restored)) {
 		t.Fatal("restored machine diverged after continuing execution")
 	}
+}
+
+func TestLoadStatePreservesHBlankDMAReadiness(t *testing.T) {
+	rom := stateTestROM()
+	original, _ := newStateTestEmulator(t, rom, true)
+	original.mmu.WriteByteAt(gpu.LCDC, 0x80)
+	original.Step()
+	startVRAMTransfer(original, 0x81)
+	for original.frameDots < 456 && !original.hDMA.IsRunning() {
+		original.Step()
+	}
+	if !original.hDMA.IsRunning() || original.mmu.ReadByteAt(gpu.STAT)&3 != constants.HBLANK_MODE {
+		t.Fatal("expected a pending DMA block in HBlank")
+	}
+
+	t.Run("pending block", func(t *testing.T) {
+		restored, _ := newStateTestEmulator(t, rom, true)
+		if err := restored.LoadState(bytes.NewReader(takeState(t, original))); err != nil {
+			t.Fatal(err)
+		}
+		restored.Step()
+		if got := restored.mmu.ReadByteAt(0x8000); got != 1 {
+			t.Fatalf("pending DMA block copied %d, want 1", got)
+		}
+	})
+
+	original.Step() // Consume the first block and save again in the same HBlank.
+	t.Run("spent block", func(t *testing.T) {
+		restored, _ := newStateTestEmulator(t, rom, true)
+		if err := restored.LoadState(bytes.NewReader(takeState(t, original))); err != nil {
+			t.Fatal(err)
+		}
+		bus := restored.mmu
+		for bus.ReadByteAt(gpu.LY) == 0 && restored.frameDots < 456 {
+			restored.Step()
+		}
+		if got := bus.ReadByteAt(0x8010); got != 0 {
+			t.Fatalf("second DMA block copied early: %d", got)
+		}
+		for bus.ReadByteAt(dma.CGB_HDMA_REG) != 0xFF && restored.frameDots < 912 {
+			restored.Step()
+		}
+		if got := bus.ReadByteAt(0x8010); got != 17 {
+			t.Fatalf("second DMA block in next HBlank copied %d, want 17", got)
+		}
+	})
 }
 
 func TestLoadStateRejectsInvalidFilesWithoutChangingMachine(t *testing.T) {
