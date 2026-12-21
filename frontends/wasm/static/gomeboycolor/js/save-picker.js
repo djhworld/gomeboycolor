@@ -1,0 +1,166 @@
+class SavePicker {
+    constructor(dialog, {onPlay, onDelete, onCancel}) {
+        this.dialog = dialog;
+        this.options = dialog.querySelector("#save-options");
+        this.confirmation = dialog.querySelector("#delete-save-confirmation");
+        this.saves = null;
+        this.deleteTarget = null;
+        this.onPlay = onPlay;
+        this.onDelete = onDelete;
+        this.onCancel = onCancel;
+        this.controls = dialog.querySelector("fieldset");
+        this.list = dialog.querySelector("#save-list");
+        this.status = dialog.querySelector("#save-picker-status");
+        this.resume = dialog.querySelector("#resume-save");
+        this.fresh = dialog.querySelector("#start-fresh");
+        this.dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"});
+
+        dialog.querySelector("form").addEventListener("submit", event => {
+            event.preventDefault();
+            const save = this.saves.find(item => item.id === this.selectedID());
+            if (save) this.play(save);
+        });
+        this.fresh.addEventListener("click", () => this.play(null));
+        dialog.querySelector("#cancel-save-picker").addEventListener("click", onCancel);
+        dialog.addEventListener("keydown", event => {
+            if (event.key === "Escape") {
+                event.preventDefault();
+                this.cancel();
+            }
+        });
+        dialog.addEventListener("cancel", event => {
+            if (event.cancelable) {
+                event.preventDefault();
+                this.cancel();
+            }
+        });
+        dialog.addEventListener("close", () => {
+            if (!dialog.open && this.saves) onCancel();
+        });
+        this.confirmation.querySelector("#keep-save").addEventListener("click", () => this.cancelDeletion());
+        this.confirmation.querySelector("#delete-save").addEventListener("click", () => this.confirmDeletion());
+    }
+
+    show(name, saves) {
+        this.dialog.querySelector("#save-rom-name").textContent = name;
+        this.setBusy(false, "");
+        this.render(saves);
+        this.dialog.showModal();
+        this.resume.focus();
+    }
+
+    hide() {
+        this.saves = null;
+        this.dialog.close();
+        this.showOptions();
+        this.list.replaceChildren();
+    }
+
+    selectedID() {
+        return this.list.querySelector("input:checked")?.value;
+    }
+
+    render(saves, selectedID = saves[0]?.id) {
+        this.saves = saves;
+        const selection = saves.some(save => save.id === selectedID) ? selectedID : saves[0]?.id;
+        this.list.replaceChildren();
+        for (const [index, save] of saves.entries()) {
+            const label = save.savedAt === null ? "Date unavailable" : this.dateFormat.format(save.savedAt);
+            const row = document.createElement("li");
+            const choice = document.createElement("label");
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = "save";
+            radio.value = save.id;
+            radio.checked = save.id === selection;
+
+            const details = document.createElement("span");
+            if (index === 0) {
+                const latest = document.createElement("strong");
+                latest.textContent = "Latest save";
+                details.append(latest);
+            }
+            const date = document.createElement("span");
+            date.textContent = label;
+            details.append(date);
+            choice.append(radio, details);
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "btn btn-outline-light btn-sm";
+            remove.textContent = "Delete";
+            remove.setAttribute("aria-label", save.savedAt === null ? "Delete undated save" : "Delete save from " + label);
+            remove.addEventListener("click", () => this.askToDelete(save.id, label, remove));
+            row.append(choice, remove);
+            this.list.append(row);
+        }
+        this.resume.hidden = saves.length === 0;
+        this.fresh.classList.toggle("btn-primary", saves.length === 0);
+        this.fresh.classList.toggle("btn-outline-light", saves.length > 0);
+    }
+
+    setBusy(busy, message) {
+        this.controls.disabled = busy;
+        this.status.textContent = message;
+    }
+
+    play(save) {
+        this.setBusy(true, save ? "Loading save…" : "Starting game…");
+        this.onPlay(save?.data ?? null);
+    }
+
+    restoreFailed(message) {
+        this.setBusy(false, "Could not load this save. Choose another save or start a new game. " + message);
+        this.list.querySelector("input:checked")?.focus();
+    }
+
+    askToDelete(id, label, button) {
+        this.deleteTarget = {id, button};
+        this.confirmation.querySelector("#delete-save-date").textContent = label;
+        this.dialog.setAttribute("aria-labelledby", "delete-save-title");
+        this.dialog.setAttribute("aria-describedby", "delete-save-date");
+        this.options.hidden = true;
+        this.confirmation.hidden = false;
+        this.confirmation.querySelector("#keep-save").focus();
+    }
+
+    showOptions() {
+        this.deleteTarget = null;
+        this.dialog.setAttribute("aria-labelledby", "save-picker-title");
+        this.dialog.setAttribute("aria-describedby", "save-rom-name");
+        this.confirmation.hidden = true;
+        this.options.hidden = false;
+    }
+
+    cancelDeletion() {
+        const {button} = this.deleteTarget;
+        this.showOptions();
+        button.focus();
+    }
+
+    cancel() {
+        if (this.deleteTarget) {
+            this.cancelDeletion();
+        } else if (!this.controls.disabled) {
+            this.onCancel();
+        }
+    }
+
+    async confirmDeletion() {
+        const {id} = this.deleteTarget;
+        this.showOptions();
+        const selection = this.selectedID();
+        this.setBusy(true, "Deleting save…");
+        try {
+            const saves = await this.onDelete(id);
+            if (!this.dialog.open || !saves) return;
+            this.render(saves, selection);
+            this.setBusy(false, saves.length ? "Save deleted." : "No saves left for this ROM.");
+            (this.list.querySelector("input:checked") || this.fresh).focus();
+        } catch (error) {
+            if (!this.dialog.open) return;
+            this.setBusy(false, "Could not delete the save. " + error.message);
+            this.list.querySelector("input:checked")?.focus();
+        }
+    }
+}

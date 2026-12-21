@@ -3,11 +3,14 @@
 
 <head>
 	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>gomeboycolor</title>
 	<link rel="stylesheet" href="css/bootstrap.min.css" />
 	<script type="text/javascript" src="js/base64js.min.js"></script>
 	<script type="text/javascript" src="js/utils.js"></script>
 	<script type="text/javascript" src="js/audio.js"></script>
+	<script type="text/javascript" src="js/snapshots.js"></script>
+	<script type="text/javascript" src="js/save-picker.js"></script>
 	<script type="text/javascript" src="js/jquery.min.js"></script>
 	<script type="text/javascript" src="js/bootstrap.min.js"></script>
 	<style type="text/css">
@@ -146,6 +149,80 @@
 		#chrome-warning {
 			cursor: pointer;
 		}
+
+		.save-dialog {
+			width: min(34rem, calc(100% - 2rem));
+			max-height: calc(100% - 2rem);
+			color: #f5f0ff;
+			background: #242033;
+			border: 1px solid #6c5f82;
+			border-radius: 12px;
+			padding: clamp(1rem, 4vw, 1.5rem);
+			box-shadow: 0 16px 64px #140b25aa;
+		}
+
+		.save-dialog::backdrop { background: #140b25bb; }
+		.save-dialog h2 { font-size: 1.35rem; }
+		.save-dialog p { overflow-wrap: anywhere; }
+
+		#save-rom-name, .save-hint { color: #d1c4e4; }
+		.save-hint { font-size: .875rem; margin-bottom: .75rem; }
+		#save-picker-status:empty { display: none; }
+		#save-picker-status { margin-bottom: .75rem; }
+
+		#save-list {
+			display: grid;
+			gap: .4rem;
+			list-style: none;
+			margin: 0 0 .75rem;
+			padding: 1px;
+			max-height: min(20rem, max(7rem, calc(100vh - 16rem)));
+			overflow-y: auto;
+		}
+
+		#save-list li {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: .5rem;
+			padding: .35rem .55rem;
+			border: 1px solid #615572;
+			border-radius: 6px;
+		}
+
+		#save-list li:has(:checked) {
+			border-color: #b8a2ef;
+			background: #3a2d55;
+		}
+
+		#save-list label {
+			display: flex;
+			align-items: center;
+			flex: 1;
+			gap: .6rem;
+			margin: 0;
+			padding: .25rem 0;
+			cursor: pointer;
+		}
+
+		#save-list strong { display: block; }
+		#save-list input { accent-color: #ab8ff1; }
+
+		.save-actions {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: .5rem;
+		}
+
+		@media (max-width: 830px) {
+			#screen, #screen-div { width: 100%; }
+			#screen-div { height: auto; padding-bottom: .5rem; }
+		}
+
+		@media (max-width: 420px) {
+			#resume-save { flex-basis: 100%; }
+		}
 	</style>
 </head>
 
@@ -154,7 +231,7 @@
 		<div id="screen-div">
 			<div style="width:100%; height:30px; text-align:right;"><span style="margin-right:8px;" class="badge badge-secondary"
 				 id="frameRate"></span></div>
-			<canvas id="screen"></canvas>
+			<canvas id="screen" tabindex="-1"></canvas>
 			<h1 id="title" class="text-center">GOME BOY <small><span class="c">C</span><span class="o1">O</span><span class="l">L</span><span
 					 class="o2">O</span><span class="r">R</span></small></h1>
 			<h6 id="me" class="text-center"><a href="https://djhworld.github.io/about">by djhworld</a>&nbsp;|&nbsp;<span id="loadedFile"
@@ -165,7 +242,8 @@
 		<div id="emulator-config" class="buttons text-center">
 			<input type="file" class="hidden" id="files" name="files[]" />
 			<button type="button" id="files-label" title="Choose a ROM file to load" class="btn btn-primary text-center">Choose ROM</button>
-			<button class="btn btn-danger hidden" onClick="stop();" id="stop">Stop</button>
+			<button type="button" class="btn btn-danger hidden" onClick="stop();" id="stop">Stop</button>
+			<div id="save-status" role="status"></div>
 			<br />
 			<button type="button" style="margin-top:4px;" class="btn btn-info btn-sm" data-toggle="modal" data-target="#controlsModal">
 				Controls
@@ -191,6 +269,9 @@
 
 			<input type="checkbox" name="config[]" id="sound" checked />
 			<label for="sound">Sound</label>
+
+			<input type="checkbox" name="config[]" id="resume" />
+			<label for="resume" title="Load a full snapshot for this ROM and save it when you click Stop">Resume</label>
 			<br />
 
 			<label for="fpsLock" title="Lock the frame rate to this value. Higher values may cause keyboard input/controls to be unreliable!">Lock
@@ -312,6 +393,34 @@
 
 
 
+		<dialog id="save-picker" class="save-dialog" aria-labelledby="save-picker-title" aria-describedby="save-rom-name">
+			<div id="save-options">
+				<h2 id="save-picker-title">Resume game</h2>
+				<p id="save-rom-name"></p>
+				<form>
+					<fieldset>
+						<legend class="sr-only">Choose a save</legend>
+						<ul id="save-list"></ul>
+						<p class="save-hint">Starting fresh keeps your existing saves. Stop saves your current session and keeps the five most recent.</p>
+						<p id="save-picker-status" role="status"></p>
+						<div class="save-actions">
+							<button id="cancel-save-picker" type="button" class="btn btn-link text-light">Cancel</button>
+							<button id="start-fresh" type="button" class="btn btn-outline-light">Start new game</button>
+							<button id="resume-save" type="submit" class="btn btn-primary">Continue</button>
+						</div>
+					</fieldset>
+				</form>
+			</div>
+			<div id="delete-save-confirmation" hidden>
+				<h2 id="delete-save-title">Delete this save?</h2>
+				<p id="delete-save-date"></p>
+				<div class="save-actions">
+					<button id="keep-save" type="button" class="btn btn-outline-light">Cancel</button>
+					<button id="delete-save" type="button" class="btn btn-danger">Delete save</button>
+				</div>
+			</div>
+		</dialog>
+
 		<script type="text/javascript">
 			document.getElementById("fpsLock").value = 59;
 			if (navigator.userAgent.includes("Chrome/")) {
@@ -326,7 +435,8 @@
 					"colorMode": document.getElementById("colorMode").checked,
 					"showFps": document.getElementById("showFps").checked,
 					"skipBoot": document.getElementById("skipBoot").checked,
-					"sound": document.getElementById("sound").checked
+					"sound": document.getElementById("sound").checked,
+					"resume": document.getElementById("resume").checked
 				}));
 			}
 
@@ -339,11 +449,17 @@
 					document.getElementById("showFps").checked = config.showFps;
 					document.getElementById("skipBoot").checked = config.skipBoot;
 					document.getElementById("sound").checked = config.sound !== false;
+					document.getElementById("resume").checked = config.resume === true;
 				}
 			}
-			loadSettings();
+			try {
+				loadSettings();
+			} catch (error) {
+				console.warn("Could not load emulator settings", error);
+			}
 
 			var emulatorWorker = null;
+			var resumeROMHash = "";
 			var HANDLERS = [];
 			var canvas = document.getElementById("screen");
 			var context = canvas.getContext("2d");
@@ -351,8 +467,26 @@
 			var ROM_DATA = "";
 			const gameAudio = new GameAudio();
 			const romInput = document.getElementById("files");
+			const chooseROMButton = document.getElementById("files-label");
+			const stopButton = document.getElementById("stop");
+			const saveStatus = document.getElementById("save-status");
+			const savePicker = new SavePicker(
+				document.getElementById("save-picker"),
+				{
+					onPlay(snapshot) {
+						if (gameAudio.context) gameAudio.open();
+						emulatorWorker.postMessage(["start", snapshot]);
+					},
+					async onDelete(id) {
+						const worker = emulatorWorker;
+						const saves = await deleteSnapshot(resumeROMHash, id);
+						return worker === emulatorWorker ? saves : null;
+					},
+					onCancel: handleStop
+				}
+			);
 			romInput.addEventListener("change", handleFileSelect(run));
-			document.getElementById("files-label").addEventListener("click", function () {
+			chooseROMButton.addEventListener("click", function () {
 				// Open audio directly from the user gesture, before reading the ROM.
 				if (document.getElementById("sound").checked && !document.getElementById("headless").checked) {
 					gameAudio.open();
@@ -366,14 +500,19 @@
 				}
 				ROM_NAME = romName;
 				ROM_DATA = romData;
+				saveStatus.textContent = "";
 
 				console.log("Loading worker....");
 				emulatorWorker = new Worker('js/worker.js');
 				emulatorWorker.onmessage = onMessageHandler;
-				emulatorWorker.onerror = handleStop;
-				saveSettings();
-				document.getElementById("files-label").innerHTML = "Loading...";
-				document.getElementById("files-label").disabled = true;
+				emulatorWorker.onerror = event => failSession(event.message || "The emulator worker failed.");
+				try {
+					saveSettings();
+				} catch (error) {
+					console.warn("Could not save emulator settings", error);
+				}
+				chooseROMButton.textContent = "Loading...";
+				chooseROMButton.disabled = true;
 				document.getElementById("fpsLock").disabled = true;
 
 				let config = document.getElementsByName("config[]");
@@ -389,20 +528,40 @@
 						handleInit();
 						break;
 					case "init-ok":
-						handleGetGameId();
+						resumeROMHash = msg[1];
+						if (resumeROMHash) {
+							chooseSnapshot(emulatorWorker, resumeROMHash);
+						} else {
+							emulatorWorker.postMessage(["get-game-id", {}]);
+						}
 						break;
 					case "init-failed":
-						handleStop();
-						alert(msg[1]);
+					case "start-failed":
+						failSession(msg[1]);
+						break;
+					case "restore-failed":
+						savePicker.restoreFailed(msg[1]);
 						break;
 					case "got-game-id":
 						handleLoadSave(msg[1]);
 						break;
 					case "load-save-ok":
+						emulatorWorker.postMessage(["start", null]);
+						break;
+					case "start-ok":
 						handleStart();
+						if (msg[1]) {
+							saveStatus.textContent = "Resumed saved session.";
+						}
 						break;
 					case "stop-ok":
 						handleStop();
+						break;
+					case "snapshot":
+						persistSnapshot(emulatorWorker, resumeROMHash, msg[1]);
+						break;
+					case "snapshot-failed":
+						failSession("Could not save the snapshot: " + msg[1]);
 						break;
 					case "save-state":
 						handleSaveState(msg[1]);
@@ -447,32 +606,61 @@
 								"fpsLock": parseInt(fpsLock.options[fpsLock.selectedIndex].value),
 								"headless": document.getElementById("headless").checked,
 								"showfps": document.getElementById("showFps").checked,
-								"sound": gameAudio.context !== null && document.getElementById("sound").checked
+								"sound": gameAudio.context !== null && document.getElementById("sound").checked,
+								"resume": document.getElementById("resume").checked
 							}
 						}
 					]
 				);
 			}
 
-			function handleGetGameId() {
-				emulatorWorker.postMessage(["get-game-id", {}]);
+			async function chooseSnapshot(worker, romHash) {
+				try {
+					const saves = await readSnapshots(romHash);
+					if (worker !== emulatorWorker) return;
+					if (saves.length) {
+						savePicker.show(ROM_NAME, saves);
+					} else {
+						worker.postMessage(["start", null]);
+					}
+				} catch (error) {
+					if (worker === emulatorWorker) {
+						failSession("Could not load the save history: " + error.message);
+					}
+				}
+			}
+
+			async function persistSnapshot(worker, romHash, snapshot) {
+				try {
+					await writeSnapshot(romHash, snapshot);
+					if (worker === emulatorWorker) {
+						saveStatus.textContent = "Session saved. Choose this ROM again with Resume enabled to see your saves.";
+						handleStop();
+					}
+				} catch (error) {
+					if (worker === emulatorWorker) {
+						failSession("Could not save the snapshot: " + error.message);
+					}
+				}
 			}
 
 			function handleLoadSave(gameId) {
 				console.log("Getting save data for: " + gameId);
-				storedSave = window.localStorage.getItem(gameId);
-				if (storedSave != null) {
-					emulatorWorker.postMessage(["load-save", storedSave]);
-				} else {
-					emulatorWorker.postMessage(["load-save", ""]);
+				try {
+					const storedSave = window.localStorage.getItem(gameId);
+					emulatorWorker.postMessage(["load-save", storedSave ?? ""]);
+				} catch (error) {
+					failSession("Could not load the battery save: " + error.message);
 				}
 			}
 
 			function handleStart() {
-				document.getElementById("stop").classList.remove("hidden");
-				document.getElementById("files-label").classList.add("hidden")
+				savePicker.hide();
+				stopButton.classList.remove("hidden");
+				chooseROMButton.classList.add("hidden");
 				document.title = "gomeboycolor - " + ROM_NAME;
-				document.getElementById("loadedFile").innerHTML = ROM_NAME;
+				document.getElementById("loadedFile").textContent = ROM_NAME;
+				canvas.focus();
 
 				let keydownhandler = function (e) {
 					emulatorWorker.postMessage(["kd", e.which])
@@ -483,19 +671,29 @@
 				createEventListener("keydown", keydownhandler);
 				createEventListener("keyup", keyuphandler);
 
-				emulatorWorker.postMessage(["start", {}]);
 			}
 
 			function handleSaveState(saveData) {
 				console.log("Saving state to localstorage");
-				window.localStorage.setItem(saveData[0], saveData[1]);
+				try {
+					window.localStorage.setItem(saveData[0], saveData[1]);
+				} catch (error) {
+					saveStatus.textContent = "Could not save the battery data: " + error.message;
+				}
+			}
+
+			function failSession(message) {
+				saveStatus.textContent = message;
+				handleStop();
 			}
 
 			function handleStop() {
+				savePicker.hide();
 				gameAudio.close();
 				emulatorWorker.terminate();
 				emulatorWorker = null;
 				reset();
+				chooseROMButton.focus();
 			}
 
 			function updateCanvas(screenData) {
@@ -511,12 +709,14 @@
 				HANDLERS = [];
 				ROM_NAME = null;
 				ROM_DATA = "";
+				resumeROMHash = "";
 
-				document.getElementById("stop").innerHTML = "Stop";
-				document.getElementById("stop").classList.add("hidden");
-				document.getElementById("files-label").classList.remove("hidden")
-				document.getElementById("files-label").innerHTML = "Choose ROM";
-				document.getElementById("files-label").disabled = false;
+				stopButton.textContent = "Stop";
+				stopButton.disabled = false;
+				stopButton.classList.add("hidden");
+				chooseROMButton.classList.remove("hidden");
+				chooseROMButton.textContent = "Choose ROM";
+				chooseROMButton.disabled = false;
 				romInput.value = "";
 				document.title = "gomeboycolor";
 				document.getElementById("loadedFile").innerHTML = "No ROM loaded";
@@ -536,12 +736,12 @@
 			}
 
 			function stop() {
-				if (emulatorWorker) {
+				if (emulatorWorker && !stopButton.disabled) {
 					gameAudio.close();
+					stopButton.disabled = true;
+					stopButton.textContent = "Stopping...";
+					saveStatus.textContent = resumeROMHash ? "Saving session…" : "";
 					emulatorWorker.postMessage(["stop", {}]);
-					document.getElementById("stop").innerHTML = "Stopping...";
-				} else {
-					reset();
 				}
 			}
 

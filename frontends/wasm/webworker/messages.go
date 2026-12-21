@@ -13,8 +13,8 @@ func SendLaunchOK() {
 	postMessage("launch-ok", "")
 }
 
-func SendInitOK() {
-	postMessage("init-ok", "")
+func SendInitOK(romHash string) {
+	postMessage("init-ok", romHash)
 }
 
 func SendInitFailed(err error) {
@@ -29,8 +29,28 @@ func SendLoadSaveOK() {
 	postMessage("load-save-ok", "")
 }
 
+func SendStartOK(restored bool) {
+	postMessage("start-ok", restored)
+}
+
+func SendStartFailed(err error) {
+	postMessage("start-failed", err.Error())
+}
+
+func SendRestoreFailed(err error) {
+	postMessage("restore-failed", err.Error())
+}
+
 func SendStopOK() {
 	postMessage("stop-ok", "")
+}
+
+func SendSnapshot(snapshot []byte) {
+	postBytes("snapshot", "Uint8Array", snapshot)
+}
+
+func SendSnapshotFailed(err error) {
+	postMessage("snapshot-failed", err.Error())
 }
 
 func SendSaveState(gameId, state string) {
