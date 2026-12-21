@@ -494,26 +494,29 @@ func (g *GPU) decodeOAM() {
 	}
 }
 
-// Update the tile at address with value
+// UpdateTile updates the cached pixels for the row containing addr.
 func (g *GPU) UpdateTile(addr types.Word, value byte, bank byte) {
-	//get the ID of the tile being updated (between 0 and 383)
-	var tileId types.Word = ((addr & 0x1FFF) >> 4) & 511
-	g.rawTiledata[bank][tileId][addr%16] = value
-
-	g.tiledata[bank][tileId] = decodeTile(g.rawTiledata[bank][tileId])
+	tileID := (addr & 0x1FFF) / 16
+	offset := addr % 16
+	row := offset / 2
+	raw := &g.rawTiledata[bank][tileID]
+	raw[offset] = value
+	decodeTileRow(&g.tiledata[bank][tileID][row], raw[row*2], raw[row*2+1])
 }
 
-func decodeTile(rawtile RawTile) Tile {
+func decodeTile(raw RawTile) Tile {
 	var tile Tile
-	for tileY := 0; tileY < 8; tileY++ {
-		lineLo, lineHi := int(rawtile[tileY*2]), int(rawtile[(tileY*2)+1])
-		var tileX uint = 0
-		for ; tileX < 8; tileX++ {
-			tile[tileY][tileX] = ((lineLo >> (7 - tileX) & 1) | (lineHi>>(7-tileX)&1)<<1)
-		}
+	for row := range tile {
+		decodeTileRow(&tile[row], raw[row*2], raw[row*2+1])
 	}
-
 	return tile
+}
+
+func decodeTileRow(pixels *[8]int, low, high byte) {
+	for x := range pixels {
+		bit := 7 - x
+		pixels[x] = int((low>>bit)&1 | ((high>>bit)&1)<<1)
+	}
 }
 
 func (g *GPU) RenderBackgroundScanline() {
