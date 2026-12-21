@@ -77,7 +77,7 @@ func (g *GPU) Snapshot() State {
 		CGBObjectWriteSpec:    g.cgbOBJPWriteSpecReg,
 		CGBObjectWriteData:    g.cgbOBJPWriteDataRegister,
 	}
-	// Each sprite size keeps its own attributes and pending scanlines.
+	// Keep the serialized sprite fields for compatibility with older snapshots.
 	for i := range g.sprites8x8 {
 		small := g.sprites8x8[i].(*Sprite8x8)
 		large := g.sprites8x16[i].(*Sprite8x16)
@@ -169,15 +169,13 @@ func (g *GPU) Restore(state *State) {
 		small := g.sprites8x8[i].(*Sprite8x8)
 		large := g.sprites8x16[i].(*Sprite8x16)
 		smallState, largeState := state.Sprites8x8[i], state.Sprites8x16[i]
-		*small.SpriteAttrs = smallState.Attributes
-		small.TileID = smallState.Tiles[0]
 		small.CurrentTileLine = smallState.CurrentTileLine
 		small.ScanlineDrawQueue.restoreScanlines(smallState.Scanlines)
-		*large.SpriteAttrs = largeState.Attributes
-		large.TileIDs = largeState.Tiles
 		large.CurrentTileLine = largeState.CurrentTileLine
 		large.ScanlineDrawQueue.restoreScanlines(largeState.Scanlines)
 	}
+	// Older snapshots can contain stale decoded fields for the inactive size.
+	g.decodeOAM()
 }
 
 func (q *Queue) scanlines() []int {
