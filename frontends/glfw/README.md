@@ -45,7 +45,17 @@ See [here](https://github.com/djhworld/gomeboycolor#features)
 
 On macOS, game audio plays through the system's default output device.
 
-Battery saves are stored on your filesystem under `$HOME/.gomeboycolor`
+GLFW and the terminal frontend share battery saves and full snapshots.
+On macOS they use `~/Library/Application Support/gomeboycolor/saves/`.
+On Linux they use `$XDG_DATA_HOME/gomeboycolor/saves/`, defaulting to
+`~/.local/share/gomeboycolor/saves/`. On Windows they use
+`%AppData%\gomeboycolor\saves\`.
+
+Launch with `gomeboycolor --resume <path-to-rom-file>` to save the entire
+emulator session when you close the window or press Ctrl+C in the launching
+terminal. Launch again with the same ROM and flag to pick up where you left off.
+Resume mode uses a separate compressed snapshot for each ROM. If the ROM has no
+snapshot yet, the game boots normally.
 
 
 License

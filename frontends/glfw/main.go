@@ -2,19 +2,20 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"log"
 	"os"
-	"os/user"
+	"os/signal"
 	"runtime"
 	"strings"
 
-	"github.com/djhworld/gomeboycolor-glfw/saves"
 	"github.com/djhworld/gomeboycolor/apu"
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
+	"github.com/djhworld/gomeboycolor/saves"
 	"gopkg.in/urfave/cli.v1"
 )
 
@@ -57,6 +58,10 @@ func main() {
 		cli.BoolFlag{
 			Name:  "headless",
 			Usage: "Run emulator without output",
+		},
+		cli.BoolFlag{
+			Name:  "resume",
+			Usage: "Load and save the full emulator state instead of battery saves",
 		},
 		cli.Int64Flag{
 			Name:  "fpslock",
@@ -127,9 +132,39 @@ func run(c *cli.Context) error {
 
 	log.Println("Starting emulator")
 
-	emulator, err := gbc.Init(cart, getSaveStore(), conf, NewGlfwIO(conf.FrameRateLock, conf.Headless, conf.DisplayFPS))
+	store, err := saves.NewFileStore()
 	if err != nil {
 		return err
+	}
+	resume := c.Bool("resume")
+	var batteryStore saves.Store
+	if !resume {
+		batteryStore = store
+	}
+	ioHandler := NewGlfwIO(conf.FrameRateLock, conf.Headless, conf.DisplayFPS)
+	emulator, err := gbc.Init(cart, batteryStore, conf, ioHandler)
+	if err != nil {
+		return err
+	}
+
+	if resume {
+		err := store.LoadState(cart.ROMHash(), emulator.LoadState)
+		switch {
+		case err == nil:
+			ioHandler.KeyHandler.ReleaseAll()
+			log.Println("Resumed emulator state")
+		case errors.Is(err, os.ErrNotExist):
+			log.Println("No emulator state found. Booting normally.")
+		default:
+			ioHandler.RequestStop()
+			emulator.RunIO()
+			return fmt.Errorf("load emulator state: %w", err)
+		}
+
+		signals, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		stop := context.AfterFunc(signals, ioHandler.RequestStop)
+		defer stop()
 	}
 
 	if !conf.Headless {
@@ -145,27 +180,23 @@ func run(c *cli.Context) error {
 		}
 	}
 
-	dumbFrameRunnerWrapper := func(doFrame func()) {
-		doFrame()
-	}
-
-	//Starts emulator code in a goroutine
-	go emulator.Run(dumbFrameRunnerWrapper)
-
-	//set the IO controller to run indefinitely (it waits for screen updates)
+	emulationDone := make(chan struct{})
+	go func() {
+		defer close(emulationDone)
+		emulator.Run(func(doFrame func()) { doFrame() })
+	}()
 	emulator.RunIO()
+	<-emulationDone
+
+	if resume {
+		if err := store.SaveState(cart.ROMHash(), emulator.SaveState); err != nil {
+			return fmt.Errorf("save emulator state: %w", err)
+		}
+		log.Println("Saved emulator state")
+	}
 
 	log.Println("Goodbye!")
 	return nil
-}
-
-func getSaveStore() *saves.FileSystemStore {
-	user, _ := user.Current()
-	saveDir := user.HomeDir + "/.gomeboycolor/saves"
-
-	os.MkdirAll(saveDir, os.ModeDir)
-
-	return saves.NewFileSystemStore(saveDir)
 }
 
 func createCartridge(romFilename string) (*cartridge.Cartridge, error) {

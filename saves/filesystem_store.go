@@ -1,6 +1,7 @@
-package main
+package saves
 
 import (
+	"compress/gzip"
 	"errors"
 	"io"
 	"os"
@@ -8,18 +9,19 @@ import (
 	"runtime"
 )
 
-type fileStore struct {
+type FileStore struct {
 	dir string
 }
 
 const stateExtension = ".state.json.gz"
 
-func newFileStore() (*fileStore, error) {
+// NewFileStore opens the platform's per-user save directory for native frontends.
+func NewFileStore() (*FileStore, error) {
 	base, err := userDataDir()
 	if err != nil {
 		return nil, err
 	}
-	return &fileStore{dir: filepath.Join(base, "gomeboycolor", "saves")}, nil
+	return &FileStore{dir: filepath.Join(base, "gomeboycolor", "saves")}, nil
 }
 
 func userDataDir() (string, error) {
@@ -41,23 +43,40 @@ func userDataDir() (string, error) {
 	return filepath.Join(home, ".local", "share"), nil
 }
 
-func (s *fileStore) Open(game string) (io.ReadCloser, error) {
+func (s *FileStore) Open(game string) (io.ReadCloser, error) {
 	return os.Open(filepath.Join(s.dir, game+".sav"))
 }
 
-func (s *fileStore) Create(game string) (io.WriteCloser, error) {
+func (s *FileStore) Create(game string) (io.WriteCloser, error) {
 	return s.create(game + ".sav")
 }
 
-func (s *fileStore) openState(romHash string) (*os.File, error) {
-	return os.Open(filepath.Join(s.dir, romHash+stateExtension))
+func (s *FileStore) LoadState(romHash string, decode func(io.Reader) error) error {
+	file, err := os.Open(filepath.Join(s.dir, romHash+stateExtension))
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+
+	compressed, err := gzip.NewReader(file)
+	if err != nil {
+		return err
+	}
+	defer compressed.Close()
+	return decode(compressed)
 }
 
-func (s *fileStore) createState(romHash string) (*saveFile, error) {
-	return s.create(romHash + stateExtension)
+func (s *FileStore) SaveState(romHash string, encode func(io.Writer) error) error {
+	file, err := s.create(romHash + stateExtension)
+	if err != nil {
+		return err
+	}
+	compressed := gzip.NewWriter(file)
+	encodeErr := errors.Join(encode(compressed), compressed.Close())
+	return file.finish(encodeErr)
 }
 
-func (s *fileStore) create(filename string) (*saveFile, error) {
+func (s *FileStore) create(filename string) (*saveFile, error) {
 	if err := os.MkdirAll(s.dir, 0700); err != nil {
 		return nil, err
 	}
@@ -84,9 +103,13 @@ func (s *saveFile) Write(data []byte) (int, error) {
 }
 
 func (s *saveFile) Close() error {
+	return s.finish(nil)
+}
+
+func (s *saveFile) finish(operationErr error) error {
 	temp := s.file.Name()
 	defer os.Remove(temp)
-	if err := errors.Join(s.writeErr, s.file.Close()); err != nil {
+	if err := errors.Join(operationErr, s.writeErr, s.file.Close()); err != nil {
 		return err
 	}
 	return os.Rename(temp, s.destination)
