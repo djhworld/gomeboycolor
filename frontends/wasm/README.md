@@ -25,27 +25,24 @@ You will need
 
 #### Run
 
-```
-make
-```
-
-This will install the WASM binary under `static/gomeboycolor/wasm/`
+From the repository root, run `make wasm`. This builds the browser bundle in
+`dist/web/` and the standalone server in `dist/`. The build copies the Go
+runtime script from the toolchain that compiled the WebAssembly module.
 
 
 ### How do I run it?
 
 Either:
 
-* Host the contents of `static/` on a web server and navigate to `index.html` in a browser
-* Run the small server I've provided and visit http://localhost:8080
+* Host the contents of `dist/web/` on a web server and navigate to `index.html` in a browser.
+* Run the server from the repository root and visit http://localhost:8080.
 
-```
-$ make server
-$ gomeboycolor-wasm-server
-Open your web browser and navigate to: http://localhost:8080
+```sh
+./dist/gomeboycolor-wasm-server
 ```
 
-To install the server using the checked-in web assets, run `go install gomeboycolor-wasm-server.go`. The server embeds the assets in its executable.
+The server embeds the complete browser bundle in its executable. Use `-p` to
+choose a different port.
 
 ### Features
 

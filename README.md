@@ -41,7 +41,25 @@ See the [terminal frontend source](frontends/terminal/) for an example of how to
 
 ### How do I build it?
 
-This is a 'library' module, no build required. 
+Run `make` from the repository root to build all three frontends against the
+emulator in your checkout. To build just one, use `make terminal`, `make glfw`,
+or `make wasm`.
+
+Run the resulting programs from the repository root.
+
+```sh
+./dist/gomeboycolor-terminal path/to/game.gb
+./dist/gomeboycolor-glfw path/to/game.gb
+./dist/gomeboycolor-wasm-server
+```
+
+For the browser frontend, open `http://localhost:8080` and choose a ROM.
+The server embeds the browser bundle, which is also available in `dist/web/`
+for static hosting. Git ignores the entire `dist/` directory.
+
+Use the Go version specified by the frontend modules. GLFW also needs a C
+toolchain and the platform dependencies in the [GLFW guide](frontends/glfw/).
+Terminal audio needs `ffplay` on your PATH. Pass `-nosound` to play silently.
 
 
 License
