@@ -17,7 +17,7 @@ func TestCGBBackgroundAndWindowTileRows(t *testing.T) {
 	g.vram[0][windowMap], g.vram[1][windowMap] = 0x01, 0x69
 	g.vram[0][windowMap+1], g.vram[1][windowMap+1] = 0x80, 0xA2
 
-	row := [8]int{1, 2, 3, 0, 1, 3, 2, 0}
+	row := [8]byte{1, 2, 3, 0, 1, 3, 2, 0}
 	g.tiledata[1][257][5] = row
 	g.tiledata[0][128][2] = row
 	for palette := range 4 {
