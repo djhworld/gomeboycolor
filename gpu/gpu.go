@@ -163,6 +163,7 @@ func (g *GPU) Reset() {
 		g.sprites8x8[i] = NewSprite8x8()
 		g.sprites8x16[i] = NewSprite8x16()
 	}
+	g.decodeOAM()
 
 	g.cgbBGPWriteSpecReg = *new(CGBPaletteSpecRegister)
 	g.cgbOBJPWriteSpecReg = *new(CGBPaletteSpecRegister)
@@ -481,11 +482,15 @@ func (g *GPU) ReadFromVideoRAM(addr types.Word) byte {
 }
 
 func (g *GPU) UpdateSprite(addr types.Word, value byte) {
-	var spriteId types.Word = (addr & 0x00FF) / 4
-	if g.spriteSizeMode == Sprite8x8Mode {
-		g.sprites8x8[spriteId].UpdateSprite(addr, value)
-	} else {
-		g.sprites8x16[spriteId].UpdateSprite(addr, value)
+	spriteID := (addr & 0x00FF) / 4
+	// LCDC can change how the same OAM entry is drawn without another OAM write.
+	g.sprites8x8[spriteID].UpdateSprite(addr, value)
+	g.sprites8x16[spriteID].UpdateSprite(addr, value)
+}
+
+func (g *GPU) decodeOAM() {
+	for offset, value := range g.oamRam {
+		g.UpdateSprite(0xFE00+types.Word(offset), value)
 	}
 }
 
@@ -628,6 +633,15 @@ func (g *GPU) getCGBBackgroundTileAttrs(tilemapOffset types.Word, lineOffset typ
 }
 
 func (g *GPU) RenderSpritesOnScanline() {
+	if g.RunningColorGBHardware {
+		if g.spriteSizeMode == Sprite8x8Mode {
+			g.renderCGBObjects(&g.sprites8x8, 8)
+		} else {
+			g.renderCGBObjects(&g.sprites8x16, 16)
+		}
+		return
+	}
+
 	if g.spriteSizeMode == Sprite8x8Mode {
 		for _, sprite := range g.sprites8x8 {
 			if sprite.SpriteAttributes().X != 0x00 && sprite.SpriteAttributes().Y != 0x00 {
@@ -681,17 +695,37 @@ func (g *GPU) RenderSpritesOnScanline() {
 	}
 }
 
-// TODO: Sprite precedence rules
+func (g *GPU) renderCGBObjects(sprites *[40]Sprite, height int) {
+	var objectPixels [DISPLAY_WIDTH]bool
+	var selected int
+	for _, sprite := range sprites {
+		attrs := sprite.SpriteAttributes()
+		line := g.ly - (attrs.Y - 16)
+		if line < 0 || line >= height {
+			continue
+		}
+		if selected == 10 {
+			break
+		}
+		selected++
+		tile := line / 8
+		if attrs.ShouldFlipVertically {
+			tile = (height - 1 - line) / 8
+		}
+		g.drawCGBSpriteTileLine(sprite, sprite.GetTileID(tile), line-line%8, line%8, &objectPixels)
+	}
+}
+
 // Draws a tile for the given sprite. Only draws one tile
 func (g *GPU) DrawSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) {
 	if g.RunningColorGBHardware {
-		g.drawCGBSpriteTileLine(s, tileId, screenYOffset, tileY)
+		g.drawCGBSpriteTileLine(s, tileId, screenYOffset, tileY, nil)
 	} else {
 		g.drawNonCGBSpriteTileLine(s, tileId, screenYOffset, tileY)
 	}
 }
 
-func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) {
+func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int, objectPixels *[DISPLAY_WIDTH]bool) {
 	if s.SpriteAttributes().X >= 0 && s.SpriteAttributes().Y >= 0 {
 		//tile data can come from one of two banks in CGB mode
 		var t *Tile = &g.tiledata[s.SpriteAttributes().CGBBankNo][tileId]
@@ -702,6 +736,13 @@ func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) 
 			if g.currentTileLineDotData[tileX] != 0 {
 				adjX, adjY := sx+tileX, sy+tileY+screenYOffset
 				if (adjY < DISPLAY_HEIGHT && adjY >= 0) && (adjX < DISPLAY_WIDTH && adjX >= 0) {
+					if objectPixels != nil {
+						if objectPixels[adjX] {
+							continue
+						}
+						// The first opaque OAM pixel wins even if the background hides it.
+						objectPixels[adjX] = true
+					}
 					//if background tile has priority then skip drawing this sprite pixel
 
 					if g.bgrdOn {
