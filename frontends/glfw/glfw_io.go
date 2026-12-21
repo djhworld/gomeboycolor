@@ -38,10 +38,9 @@ func NewGlfwIO(frameRateLock int64, headless bool, displayFps bool) *GlfwIO {
 		}
 	}
 
-	return &GlfwIO{
-		inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, glfwDisplay),
-		glfwDisplay,
-	}
+	core := inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, glfwDisplay)
+	core.EnableFrameReuse()
+	return &GlfwIO{core, glfwDisplay}
 }
 
 func (i *GlfwIO) Init(title string, screenSize int, onCloseHandler func()) error {
@@ -55,7 +54,7 @@ func (i *GlfwIO) Init(title string, screenSize int, onCloseHandler func()) error
 		}
 
 		i.glfwDisplay.window.SetCloseCallback(func(w *glfw.Window) {
-			i.StopChannel <- 1
+			i.RequestStop()
 		})
 
 		i.KeyHandler.Init(DefaultControlScheme) //TODO: allow user to define controlscheme

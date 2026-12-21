@@ -119,7 +119,7 @@ func run(romFile string, sound, resume bool) (runErr error) {
 				if quit {
 					skipSnapshot = action == quitWithoutSnapshot
 					// Stop between frames so shutdown can persist a consistent state.
-					ioHandler.StopChannel <- 1
+					ioHandler.RequestStop()
 					<-ioDone
 					return
 				}

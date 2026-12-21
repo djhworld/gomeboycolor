@@ -1,6 +1,7 @@
 package inputoutput
 
 import (
+	"sync"
 	"time"
 
 	"github.com/djhworld/gomeboycolor/metric"
@@ -35,6 +36,10 @@ type CoreIO struct {
 
 	audioOutputChannel  chan int
 	screenOutputChannel chan *types.Screen
+	reusableFrames      chan *types.Screen
+	availableFrame      chan *types.Screen
+	stopping            chan struct{}
+	stopOnce            sync.Once
 	display             Display
 	frameRateLock       int64
 	frameRateCounter    *metric.FPSCounter
@@ -45,6 +50,7 @@ func NewCoreIO(frameRateLock int64, headless bool, frameRateReporter func(float3
 	i := new(CoreIO)
 	i.KeyHandler = new(KeyHandler)
 	i.StopChannel = make(chan int, 1)
+	i.stopping = make(chan struct{})
 	i.Headless = headless
 	i.OnCloseHandler = nil
 
@@ -63,6 +69,49 @@ func (i *CoreIO) GetScreenOutputChannel() chan *types.Screen {
 	return i.screenOutputChannel
 }
 
+// EnableFrameReuse opts in to one reusable screen buffer. Call before
+// emulator initialization, and only if DrawFrame finishes reading the screen
+// before it returns.
+func (i *CoreIO) EnableFrameReuse() {
+	i.reusableFrames = make(chan *types.Screen)
+	i.availableFrame = make(chan *types.Screen, 1)
+	i.availableFrame <- new(types.Screen)
+}
+
+// FramePublisher returns the opt-in publisher, or nil for the snapshot path.
+// The publisher copies the live screen before returning and takes no ownership
+// of the source. It returns false when display shutdown cancels the handoff.
+func (i *CoreIO) FramePublisher() func(*types.Screen) bool {
+	if i.reusableFrames == nil {
+		return nil
+	}
+	return i.publishFrame
+}
+
+func (i *CoreIO) publishFrame(source *types.Screen) bool {
+	var frame *types.Screen
+	select {
+	case <-i.stopping:
+		return false
+	case frame = <-i.availableFrame:
+	}
+
+	*frame = *source
+	select {
+	case <-i.stopping:
+		i.availableFrame <- frame
+		return false
+	case i.reusableFrames <- frame:
+		// Run now owns the buffer and returns it after drawing.
+		return true
+	}
+}
+
+// RequestStop unblocks frame publication even while the display is drawing.
+func (i *CoreIO) RequestStop() {
+	i.stopOnce.Do(func() { close(i.stopping) })
+}
+
 // GetKeyHandler returns the key handler component
 // for managing interactions with the keyboard
 func (i *CoreIO) GetKeyHandler() *KeyHandler {
@@ -76,25 +125,55 @@ func (i *CoreIO) GetAvgFrameRate() float32 {
 // Run runs the IO event loop
 func (i *CoreIO) Run() {
 	fpsLock := time.Second / time.Duration(i.frameRateLock)
-	fpsThrottler := time.Tick(fpsLock)
-	frameRateCountTicker := time.Tick(1 * time.Second)
-	frameCount := 0
-	isRunning := true
+	fpsThrottler := time.NewTicker(fpsLock)
+	defer fpsThrottler.Stop()
+	i.run(fpsThrottler.C)
+}
 
-	for isRunning {
+func (i *CoreIO) run(ready <-chan time.Time) {
+	frameRateCountTicker := time.NewTicker(time.Second)
+	defer frameRateCountTicker.Stop()
+	frameCount := 0
+	defer func() {
+		i.RequestStop()
+		i.display.Stop()
+		i.OnCloseHandler()
+	}()
+
+	for {
 		select {
 		case data := <-i.screenOutputChannel:
-			<-fpsThrottler
-			i.display.DrawFrame(data)
+			if !i.drawFrame(data, ready) {
+				return
+			}
 			frameCount++
+		case frame := <-i.reusableFrames:
+			drawn := i.drawFrame(frame, ready)
+			i.availableFrame <- frame
+			if !drawn {
+				return
+			}
+			frameCount++
+		case <-i.stopping:
+			return
 		case <-i.StopChannel:
-			i.display.Stop()
-			i.OnCloseHandler()
-			isRunning = false
-		case <-frameRateCountTicker:
+			return
+		case <-frameRateCountTicker.C:
 			i.frameRateCounter.Add(frameCount)
 			i.frameRateReporter(i.frameRateCounter.Avg())
 			frameCount = 0
 		}
+	}
+}
+
+func (i *CoreIO) drawFrame(frame *types.Screen, ready <-chan time.Time) bool {
+	select {
+	case <-i.stopping:
+		return false
+	case <-i.StopChannel:
+		return false
+	case <-ready:
+		i.display.DrawFrame(frame)
+		return true
 	}
 }

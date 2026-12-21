@@ -57,9 +57,11 @@ func NewTerminalIO(frameRateLock int64, headless bool, displayFps bool) *Termina
 	}
 
 	terminalDisplay := new(terminalDisplay)
+	core := inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, terminalDisplay)
+	core.EnableFrameReuse()
 
 	return &TerminalIO{
-		CoreIO:          inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, terminalDisplay),
+		CoreIO:          core,
 		terminalDisplay: terminalDisplay,
 	}
 }
