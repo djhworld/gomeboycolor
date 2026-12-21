@@ -13,20 +13,12 @@ func SendLaunchOK() {
 	postMessage("launch-ok", "")
 }
 
-func SendInitOK(romHash string) {
-	postMessage("init-ok", romHash)
+func SendInitOK(romHash, gameID string) {
+	postMessage("init-ok", map[string]any{"romHash": romHash, "gameID": gameID})
 }
 
 func SendInitFailed(err error) {
 	postMessage("init-failed", fmt.Sprintf("Error initialising the emulator: %v", err))
-}
-
-func SendGotGameId(gameId string) {
-	postMessage("got-game-id", gameId)
-}
-
-func SendLoadSaveOK() {
-	postMessage("load-save-ok", "")
 }
 
 func SendStartOK(restored bool) {
@@ -41,20 +33,12 @@ func SendRestoreFailed(err error) {
 	postMessage("restore-failed", err.Error())
 }
 
-func SendStopOK() {
-	postMessage("stop-ok", "")
-}
-
 func SendSnapshot(snapshot []byte) {
 	postBytes("snapshot", "Uint8Array", snapshot)
 }
 
 func SendSnapshotFailed(err error) {
 	postMessage("snapshot-failed", err.Error())
-}
-
-func SendSaveState(gameId, state string) {
-	postMessage("save-state", []interface{}{gameId, state})
 }
 
 func SendScreenUpdate(screenData []uint8) {

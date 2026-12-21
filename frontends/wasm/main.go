@@ -18,7 +18,6 @@ import (
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
-	"github.com/djhworld/gomeboycolor/saves"
 )
 
 const TITLE string = "gomeboycolor"
@@ -41,7 +40,13 @@ func runEmulator() {
 
 	var emulatorSetup EmulatorSetup
 	start, removeSetupListener := listenForSetup(&emulatorSetup)
-	snapshot := <-start
+	launch := <-start
+	batterySave := launch.Get("batterySave")
+	if batterySave.Type() == js.TypeString && batterySave.String() != "" {
+		if err := loadBatterySave(emulatorSetup.cart, batterySave.String()); err != nil {
+			log.Printf("Could not load the legacy battery save: %v", err)
+		}
+	}
 
 	ioHandler := NewWebIO(
 		emulatorSetup.config.FrameRateLock,
@@ -50,7 +55,7 @@ func runEmulator() {
 	)
 	emulator, err := gbc.Init(
 		emulatorSetup.cart,
-		emulatorSetup.saveStore,
+		nil,
 		emulatorSetup.config,
 		ioHandler,
 	)
@@ -61,10 +66,11 @@ func runEmulator() {
 		return
 	}
 	restored := false
-	for emulatorSetup.resume && !snapshot.IsNull() {
+	snapshot := launch.Get("snapshot")
+	for !snapshot.IsNull() {
 		if err := loadSnapshot(emulator, snapshot); err != nil {
 			webworker.SendRestoreFailed(err)
-			snapshot = <-start
+			snapshot = (<-start).Get("snapshot")
 			continue
 		}
 		ioHandler.KeyHandler.ReleaseAll()
@@ -102,11 +108,15 @@ func runEmulator() {
 	emulator.RunIO()
 	<-runDone
 
-	if emulatorSetup.resume {
-		saveSnapshot(emulator)
-		return
+	saveSnapshot(emulator)
+}
+
+func loadBatterySave(cart *cartridge.Cartridge, encoded string) error {
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return err
 	}
-	webworker.SendStopOK()
+	return cart.LoadRam(bytes.NewReader(data))
 }
 
 func loadSnapshot(emulator *gbc.GomeboyColor, snapshot js.Value) error {
@@ -140,22 +150,8 @@ func listenForSetup(emulatorSetup *EmulatorSetup) (<-chan js.Value, func()) {
 			if err := emulatorSetup.handleInit(input.Index(1)); err != nil {
 				webworker.SendInitFailed(err)
 			} else {
-				romHash := ""
-				if emulatorSetup.resume {
-					romHash = emulatorSetup.cart.ROMHash()
-				}
-				webworker.SendInitOK(romHash)
+				webworker.SendInitOK(emulatorSetup.cart.ROMHash(), emulatorSetup.cart.ID)
 			}
-		case "get-game-id":
-			gameId := emulatorSetup.handleGetGameId()
-			webworker.SendGotGameId(gameId)
-		case "load-save":
-			if !emulatorSetup.resume {
-				if err := emulatorSetup.handleLoadGame(input.Index(1)); err != nil {
-					log.Printf("Could not decode the battery save: %v", err)
-				}
-			}
-			webworker.SendLoadSaveOK()
 		case "start":
 			start <- input.Index(1)
 		}
@@ -173,11 +169,9 @@ func listenForSetup(emulatorSetup *EmulatorSetup) (<-chan js.Value, func()) {
 }
 
 type EmulatorSetup struct {
-	saveStore saves.Store
-	cart      *cartridge.Cartridge
-	config    *config.Config
-	sound     bool
-	resume    bool
+	cart   *cartridge.Cartridge
+	config *config.Config
+	sound  bool
 }
 
 func (e *EmulatorSetup) handleInit(initData js.Value) error {
@@ -201,8 +195,6 @@ func (e *EmulatorSetup) handleInit(initData js.Value) error {
 		return fmt.Errorf("frame rate must be positive")
 	}
 	e.sound = sound.Type() == js.TypeBoolean && sound.Bool() && !e.config.Headless
-	resume := initConfig.Get("resume")
-	e.resume = resume.Type() == js.TypeBoolean && resume.Bool()
 
 	romData := initData.Get("romData")
 	romName := romData.Get("name").String()
@@ -216,21 +208,6 @@ func (e *EmulatorSetup) handleInit(initData js.Value) error {
 		}
 
 		e.cart = cart
-	}
-
-	return nil
-}
-
-func (e *EmulatorSetup) handleGetGameId() string {
-	return e.cart.ID
-}
-
-func (e *EmulatorSetup) handleLoadGame(saveData js.Value) error {
-	webStore := NewWebStore()
-	e.saveStore = webStore
-
-	if saveDataStr := saveData.String(); saveDataStr != "" {
-		return webStore.PutSave(e.cart.ID, saveDataStr)
 	}
 
 	return nil

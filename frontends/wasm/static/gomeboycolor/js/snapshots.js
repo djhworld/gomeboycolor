@@ -68,10 +68,10 @@ function readSnapshots(romHash) {
     return snapshotHistory(romHash);
 }
 
-function writeSnapshot(romHash, snapshot) {
+function writeSnapshot(romHash, snapshot, preview = null) {
     const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
     return snapshotHistory(romHash, history => [
-        {id, savedAt: Date.now(), data: snapshot}, ...history
+        {id, savedAt: Date.now(), data: snapshot, preview}, ...history
     ].slice(0, snapshotLimit));
 }
 

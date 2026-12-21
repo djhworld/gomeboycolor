@@ -176,7 +176,7 @@
 			list-style: none;
 			margin: 0 0 .75rem;
 			padding: 1px;
-			max-height: min(20rem, max(7rem, calc(100vh - 16rem)));
+			max-height: max(7rem, calc(100vh - 17rem));
 			overflow-y: auto;
 		}
 
@@ -207,6 +207,19 @@
 
 		#save-list strong { display: block; }
 		#save-list input { accent-color: #ab8ff1; }
+
+		.save-preview {
+			display: grid;
+			place-items: center;
+			flex: 0 0 80px;
+			width: 80px;
+			height: 72px;
+			border-radius: 4px;
+			background: #21192f;
+			color: #d1c4e4;
+			font-size: .72rem;
+			image-rendering: pixelated;
+		}
 
 		.save-actions {
 			display: flex;
@@ -270,8 +283,6 @@
 			<input type="checkbox" name="config[]" id="sound" checked />
 			<label for="sound">Sound</label>
 
-			<input type="checkbox" name="config[]" id="resume" />
-			<label for="resume" title="Load a full snapshot for this ROM and save it when you click Stop">Resume</label>
 			<br />
 
 			<label for="fpsLock" title="Lock the frame rate to this value. Higher values may cause keyboard input/controls to be unreliable!">Lock
@@ -352,7 +363,7 @@
 
 						<h6>Features</h6>
 						<ul style="list-style-type:none;">
-							<li>✅&nbsp;ROMs that support battery saves are stored in your browser LocalStorage.</li>
+							<li>✅&nbsp;Stop saves the current session in your browser.</li>
 							<li>❌&nbsp;Audio is not implemented</li>
 							<li>✅&nbsp;Gameboy Color support</li>
 						</ul>
@@ -435,8 +446,7 @@
 					"colorMode": document.getElementById("colorMode").checked,
 					"showFps": document.getElementById("showFps").checked,
 					"skipBoot": document.getElementById("skipBoot").checked,
-					"sound": document.getElementById("sound").checked,
-					"resume": document.getElementById("resume").checked
+					"sound": document.getElementById("sound").checked
 				}));
 			}
 
@@ -449,7 +459,6 @@
 					document.getElementById("showFps").checked = config.showFps;
 					document.getElementById("skipBoot").checked = config.skipBoot;
 					document.getElementById("sound").checked = config.sound !== false;
-					document.getElementById("resume").checked = config.resume === true;
 				}
 			}
 			try {
@@ -459,10 +468,15 @@
 			}
 
 			var emulatorWorker = null;
-			var resumeROMHash = "";
+			var romHash = "";
 			var HANDLERS = [];
 			var canvas = document.getElementById("screen");
 			var context = canvas.getContext("2d");
+			const screenWidth = 160;
+			const screenHeight = 144;
+			const screenX = canvas.width / 4;
+			const screenY = 4;
+			let frameAvailable = false;
 			var ROM_NAME = null;
 			var ROM_DATA = "";
 			const gameAudio = new GameAudio();
@@ -475,11 +489,11 @@
 				{
 					onPlay(snapshot) {
 						if (gameAudio.context) gameAudio.open();
-						emulatorWorker.postMessage(["start", snapshot]);
+						emulatorWorker.postMessage(["start", {snapshot}]);
 					},
 					async onDelete(id) {
 						const worker = emulatorWorker;
-						const saves = await deleteSnapshot(resumeROMHash, id);
+						const saves = await deleteSnapshot(romHash, id);
 						return worker === emulatorWorker ? saves : null;
 					},
 					onCancel: handleStop
@@ -528,12 +542,8 @@
 						handleInit();
 						break;
 					case "init-ok":
-						resumeROMHash = msg[1];
-						if (resumeROMHash) {
-							chooseSnapshot(emulatorWorker, resumeROMHash);
-						} else {
-							emulatorWorker.postMessage(["get-game-id", {}]);
-						}
+						romHash = msg[1].romHash;
+						chooseSnapshot(emulatorWorker, romHash, msg[1].gameID);
 						break;
 					case "init-failed":
 					case "start-failed":
@@ -542,29 +552,17 @@
 					case "restore-failed":
 						savePicker.restoreFailed(msg[1]);
 						break;
-					case "got-game-id":
-						handleLoadSave(msg[1]);
-						break;
-					case "load-save-ok":
-						emulatorWorker.postMessage(["start", null]);
-						break;
 					case "start-ok":
 						handleStart();
 						if (msg[1]) {
 							saveStatus.textContent = "Resumed saved session.";
 						}
 						break;
-					case "stop-ok":
-						handleStop();
-						break;
 					case "snapshot":
-						persistSnapshot(emulatorWorker, resumeROMHash, msg[1]);
+						persistSnapshot(emulatorWorker, romHash, msg[1]);
 						break;
 					case "snapshot-failed":
 						failSession("Could not save the snapshot: " + msg[1]);
-						break;
-					case "save-state":
-						handleSaveState(msg[1]);
 						break;
 					case "frame-rate-report":
 						handleFrameRateReport(msg[1])
@@ -606,35 +604,36 @@
 								"fpsLock": parseInt(fpsLock.options[fpsLock.selectedIndex].value),
 								"headless": document.getElementById("headless").checked,
 								"showfps": document.getElementById("showFps").checked,
-								"sound": gameAudio.context !== null && document.getElementById("sound").checked,
-								"resume": document.getElementById("resume").checked
+								"sound": gameAudio.context !== null && document.getElementById("sound").checked
 							}
 						}
 					]
 				);
 			}
 
-			async function chooseSnapshot(worker, romHash) {
+			async function chooseSnapshot(worker, romHash, gameID) {
 				try {
 					const saves = await readSnapshots(romHash);
 					if (worker !== emulatorWorker) return;
 					if (saves.length) {
 						savePicker.show(ROM_NAME, saves);
 					} else {
-						worker.postMessage(["start", null]);
+						worker.postMessage(["start", {snapshot: null, batterySave: legacyBatterySave(gameID)}]);
 					}
 				} catch (error) {
 					if (worker === emulatorWorker) {
-						failSession("Could not load the save history: " + error.message);
+						savePicker.show(ROM_NAME, [], "You can still start a new game. " + error.message);
 					}
 				}
 			}
 
 			async function persistSnapshot(worker, romHash, snapshot) {
 				try {
-					await writeSnapshot(romHash, snapshot);
+					const preview = await savePreview();
+					if (worker !== emulatorWorker) return;
+					await writeSnapshot(romHash, snapshot, preview);
 					if (worker === emulatorWorker) {
-						saveStatus.textContent = "Session saved. Choose this ROM again with Resume enabled to see your saves.";
+						saveStatus.textContent = "Session saved. Choose this ROM again to see your saves.";
 						handleStop();
 					}
 				} catch (error) {
@@ -644,13 +643,12 @@
 				}
 			}
 
-			function handleLoadSave(gameId) {
-				console.log("Getting save data for: " + gameId);
+			function legacyBatterySave(gameID) {
 				try {
-					const storedSave = window.localStorage.getItem(gameId);
-					emulatorWorker.postMessage(["load-save", storedSave ?? ""]);
+					return window.localStorage.getItem(gameID);
 				} catch (error) {
-					failSession("Could not load the battery save: " + error.message);
+					console.warn("Could not read the legacy battery save", error);
+					return null;
 				}
 			}
 
@@ -673,12 +671,20 @@
 
 			}
 
-			function handleSaveState(saveData) {
-				console.log("Saving state to localstorage");
+			async function savePreview() {
+				if (!frameAvailable) return null;
 				try {
-					window.localStorage.setItem(saveData[0], saveData[1]);
+					const preview = document.createElement("canvas");
+					preview.width = screenWidth / 2;
+					preview.height = screenHeight / 2;
+					const previewContext = preview.getContext("2d");
+					previewContext.imageSmoothingEnabled = false;
+					previewContext.drawImage(canvas, screenX, screenY, screenWidth, screenHeight,
+						0, 0, preview.width, preview.height);
+					return await new Promise(resolve => preview.toBlob(resolve, "image/png"));
 				} catch (error) {
-					saveStatus.textContent = "Could not save the battery data: " + error.message;
+					console.warn("Could not capture a save preview", error);
+					return null;
 				}
 			}
 
@@ -697,8 +703,9 @@
 			}
 
 			function updateCanvas(screenData) {
-				var imageData = new ImageData(screenData, 160, 144);
-				context.putImageData(imageData, canvas.width / 4, 4);
+				const imageData = new ImageData(screenData, screenWidth, screenHeight);
+				context.putImageData(imageData, screenX, screenY);
+				frameAvailable = true;
 			}
 
 			function reset() {
@@ -709,7 +716,8 @@
 				HANDLERS = [];
 				ROM_NAME = null;
 				ROM_DATA = "";
-				resumeROMHash = "";
+				romHash = "";
+				frameAvailable = false;
 
 				stopButton.textContent = "Stop";
 				stopButton.disabled = false;
@@ -731,7 +739,7 @@
 
 				context.clearRect(0, 0, canvas.width, canvas.height);
 				context.fillStyle = "#bfc5ab";
-				context.fillRect(canvas.width / 4, 4, 160, 144);
+				context.fillRect(screenX, screenY, screenWidth, screenHeight);
 
 			}
 
@@ -740,7 +748,7 @@
 					gameAudio.close();
 					stopButton.disabled = true;
 					stopButton.textContent = "Stopping...";
-					saveStatus.textContent = resumeROMHash ? "Saving session…" : "";
+					saveStatus.textContent = "Saving session…";
 					emulatorWorker.postMessage(["stop", {}]);
 				}
 			}

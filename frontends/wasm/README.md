@@ -48,14 +48,15 @@ choose a different port.
 
 See [here](https://github.com/djhworld/gomeboycolor#features)
 
-By default, games with battery-backed RAM use browser localStorage for their
-in-game saves. To save the whole emulated session, enable **Resume** before
-choosing a ROM. Click **Stop** before leaving and wait for the saved confirmation.
-Choose the same ROM with **Resume** enabled to see its saved sessions. The
-latest save is selected by default. You can continue from an older save, start
-a new game, or delete an individual save. Starting a new game keeps your
-existing saves. Each successful **Stop** adds a save and keeps the five most
-recent for that ROM in this site's IndexedDB.
+Click **Stop** before leaving and wait for the saved confirmation. The browser
+keeps the five most recent sessions per ROM in this site's IndexedDB. Each
+save can show a preview of the last frame displayed during the session.
+
+Choose the same ROM again to see its saved sessions, with the latest selected.
+You can continue from an older save, start a new game, or delete an individual
+save. Starting a new game keeps your existing saves. A ROM without saved
+sessions starts immediately and can load a legacy battery save from
+localStorage if one exists.
 
 [See the save picker](images/save-picker.png).
 

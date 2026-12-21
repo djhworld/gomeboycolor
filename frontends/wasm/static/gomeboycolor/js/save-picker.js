@@ -5,6 +5,7 @@ class SavePicker {
         this.confirmation = dialog.querySelector("#delete-save-confirmation");
         this.saves = null;
         this.deleteTarget = null;
+        this.previewURLs = [];
         this.onPlay = onPlay;
         this.onDelete = onDelete;
         this.onCancel = onCancel;
@@ -41,29 +42,40 @@ class SavePicker {
         this.confirmation.querySelector("#delete-save").addEventListener("click", () => this.confirmDeletion());
     }
 
-    show(name, saves) {
+    show(name, saves, notice = "") {
+        this.dialog.querySelector("#save-picker-title").textContent = notice ? "Save history unavailable" : "Resume game";
         this.dialog.querySelector("#save-rom-name").textContent = name;
-        this.setBusy(false, "");
+        this.dialog.querySelector(".save-hint").hidden = Boolean(notice);
+        this.setBusy(false, notice);
         this.render(saves);
         this.dialog.showModal();
-        this.resume.focus();
+        (saves.length ? this.resume : this.fresh).focus();
     }
 
     hide() {
         this.saves = null;
         this.dialog.close();
         this.showOptions();
-        this.list.replaceChildren();
+        this.clearList();
     }
 
     selectedID() {
         return this.list.querySelector("input:checked")?.value;
     }
 
+    clearList() {
+        this.list.replaceChildren();
+        for (const url of this.previewURLs) {
+            URL.revokeObjectURL(url);
+        }
+        this.previewURLs = [];
+    }
+
     render(saves, selectedID = saves[0]?.id) {
         this.saves = saves;
         const selection = saves.some(save => save.id === selectedID) ? selectedID : saves[0]?.id;
-        this.list.replaceChildren();
+        const showPreviews = saves.some(save => save.preview instanceof Blob);
+        this.clearList();
         for (const [index, save] of saves.entries()) {
             const label = save.savedAt === null ? "Date unavailable" : this.dateFormat.format(save.savedAt);
             const row = document.createElement("li");
@@ -83,7 +95,25 @@ class SavePicker {
             const date = document.createElement("span");
             date.textContent = label;
             details.append(date);
-            choice.append(radio, details);
+            choice.append(radio);
+            if (showPreviews) {
+                if (save.preview instanceof Blob) {
+                    const image = document.createElement("img");
+                    const url = URL.createObjectURL(save.preview);
+                    this.previewURLs.push(url);
+                    image.src = url;
+                    image.alt = "";
+                    image.className = "save-preview";
+                    choice.append(image);
+                } else {
+                    const placeholder = document.createElement("span");
+                    placeholder.className = "save-preview";
+                    placeholder.textContent = "No preview";
+                    placeholder.setAttribute("aria-hidden", "true");
+                    choice.append(placeholder);
+                }
+            }
+            choice.append(details);
 
             const remove = document.createElement("button");
             remove.type = "button";
