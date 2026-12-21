@@ -11,14 +11,14 @@ import (
 )
 
 var DefaultControlScheme inputoutput.ControlScheme = inputoutput.ControlScheme{
-	int(glfw.KeyUp),
-	int(glfw.KeyDown),
-	int(glfw.KeyLeft),
-	int(glfw.KeyRight),
-	int(glfw.KeyZ),
-	int(glfw.KeyX),
-	int(glfw.KeyA),
-	int(glfw.KeyS),
+	UP:     int(glfw.KeyUp),
+	DOWN:   int(glfw.KeyDown),
+	LEFT:   int(glfw.KeyLeft),
+	RIGHT:  int(glfw.KeyRight),
+	A:      int(glfw.KeyZ),
+	B:      int(glfw.KeyX),
+	START:  int(glfw.KeyA),
+	SELECT: int(glfw.KeyS),
 }
 
 // GlfwIO is for running the emulator using GLFW.
@@ -46,6 +46,7 @@ func NewGlfwIO(frameRateLock int64, headless bool, displayFps bool) *GlfwIO {
 func (i *GlfwIO) Init(title string, screenSize int, onCloseHandler func()) error {
 	var err error
 	i.OnCloseHandler = onCloseHandler
+	i.KeyHandler.Init(DefaultControlScheme)
 
 	if !i.Headless {
 		err = i.glfwDisplay.init(title, screenSize)
@@ -56,8 +57,6 @@ func (i *GlfwIO) Init(title string, screenSize int, onCloseHandler func()) error
 		i.glfwDisplay.window.SetCloseCallback(func(w *glfw.Window) {
 			i.RequestStop()
 		})
-
-		i.KeyHandler.Init(DefaultControlScheme) //TODO: allow user to define controlscheme
 
 		i.glfwDisplay.window.SetKeyCallback(func(w *glfw.Window, key glfw.Key, scancode int, action glfw.Action, mods glfw.ModifierKey) {
 			if action == glfw.Repeat {
@@ -123,12 +122,18 @@ func (s *glfwDisplay) init(title string, screenSizeMultiplier int) error {
 }
 
 func (s *glfwDisplay) Stop() {
+	if s.window == nil {
+		return
+	}
 	log.Println("Stopping display")
 	s.window.Destroy()
 	glfw.Terminate()
 }
 
 func (s *glfwDisplay) DrawFrame(screenData *types.Screen) {
+	if s.window == nil {
+		return
+	}
 	fw, fh := s.window.GetFramebufferSize()
 	gl.Viewport(0, 0, int32(fw), int32(fh))
 	gl.MatrixMode(gl.PROJECTION)

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"compress/gzip"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,7 +49,7 @@ func run(romFile string, sound, resume bool) (runErr error) {
 	if err != nil {
 		return err
 	}
-	store, err := newFileStore()
+	store, err := saves.NewFileStore()
 	if err != nil {
 		return err
 	}
@@ -88,10 +86,11 @@ func run(romFile string, sound, resume bool) (runErr error) {
 		emulator.SetAudioOutput(audio.writeSamples)
 	}
 	if resume {
-		err := loadStateFromDisk(emulator, store, cart.ROMHash())
+		err := store.LoadState(cart.ROMHash(), emulator.LoadState)
 		switch {
 		case err == nil:
 			ioHandler.KeyHandler.ReleaseAll()
+			log.Println("Resumed emulator state")
 		case errors.Is(err, os.ErrNotExist):
 			log.Println("No compressed emulator state found. Booting normally.")
 		default:
@@ -131,9 +130,10 @@ func run(romFile string, sound, resume bool) (runErr error) {
 	close(ioDone)
 	<-emulationDone
 	if resume && !skipSnapshot {
-		if err := saveStateToDisk(emulator, store, cart.ROMHash()); err != nil {
+		if err := store.SaveState(cart.ROMHash(), emulator.SaveState); err != nil {
 			return fmt.Errorf("save emulator state: %w", err)
 		}
+		log.Println("Saved emulator state")
 	}
 	return nil
 }
@@ -159,41 +159,4 @@ func createCartridge(romFilename string) (*cartridge.Cartridge, error) {
 	}
 
 	return cartridge.NewCartridge(romFilename, romContents)
-}
-
-func saveStateToDisk(emulator *gbc.GomeboyColor, store *fileStore, romHash string) error {
-	var data bytes.Buffer
-	compressed := gzip.NewWriter(&data)
-	encodeErr := emulator.SaveState(compressed)
-	if err := errors.Join(encodeErr, compressed.Close()); err != nil {
-		return err
-	}
-	file, err := store.createState(romHash)
-	if err != nil {
-		return err
-	}
-	_, writeErr := data.WriteTo(file)
-	if err := errors.Join(writeErr, file.Close()); err != nil {
-		return err
-	}
-	log.Printf("Flushed emulator state to %q", file.destination)
-	return nil
-}
-
-func loadStateFromDisk(emulator *gbc.GomeboyColor, store *fileStore, romHash string) error {
-	file, err := store.openState(romHash)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	compressed, err := gzip.NewReader(file)
-	if err != nil {
-		return err
-	}
-	defer compressed.Close()
-	if err := emulator.LoadState(compressed); err != nil {
-		return err
-	}
-	log.Printf("Reloaded emulator state from %q", file.Name())
-	return nil
 }
