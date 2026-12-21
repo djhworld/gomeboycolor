@@ -60,7 +60,7 @@ type GPU struct {
 	observers             []GPUObserver
 	screenData            types.Screen
 	rawScreenDotData      [144][160]int
-	screenOutputChannel   chan *types.Screen
+	publishFrame          func(*types.Screen)
 	irqHandler            components.IRQHandler
 	vram                  [2][8192]byte
 	oamRam                [160]byte
@@ -117,7 +117,16 @@ func NewGPU() *GPU {
 }
 
 func (g *GPU) LinkScreen(screenChannel chan *types.Screen) {
-	g.screenOutputChannel = screenChannel
+	g.LinkFrameOutput(func(source *types.Screen) {
+		frame := *source
+		screenChannel <- &frame
+	})
+}
+
+// LinkFrameOutput receives a borrowed view of the live screen at VBlank.
+// The publisher must finish reading or copy the screen before returning.
+func (g *GPU) LinkFrameOutput(publish func(*types.Screen)) {
+	g.publishFrame = publish
 	log.Println(PREFIX, "Linked screen to GPU")
 }
 
@@ -231,9 +240,9 @@ func (g *GPU) Step(t int) {
 				g.vBlankInterruptThrown = true
 			}
 
-			// The display may still be reading this frame when the next one starts.
-			frame := g.screenData
-			g.screenOutputChannel <- &frame
+			if g.publishFrame != nil {
+				g.publishFrame(&g.screenData)
+			}
 		} else if g.ly > 153 {
 			g.vBlankInterruptThrown = false
 			g.ly = 0

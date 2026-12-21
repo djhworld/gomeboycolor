@@ -54,10 +54,9 @@ func NewWebIO(frameRateLock int64, headless bool, displayFps bool) *WebIO {
 		}
 	}
 
-	return &WebIO{
-		inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, html5Display),
-		html5Display,
-	}
+	core := inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, html5Display)
+	core.EnableFrameReuse()
+	return &WebIO{core, html5Display}
 }
 
 func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error {
@@ -76,7 +75,7 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 		case "stop":
 			self.Call("removeEventListener", "message", messageCB, false)
 			messageCB.Release()
-			i.StopChannel <- 1
+			i.RequestStop()
 		}
 		return nil
 	})

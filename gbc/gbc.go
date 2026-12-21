@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/djhworld/gomeboycolor/apu"
 	"github.com/djhworld/gomeboycolor/cartridge"
@@ -45,7 +46,9 @@ type GomeboyColor struct {
 	frameDots    int
 	stepCount    int
 	inBootMode   bool
-	stopped      bool
+	stopping     chan struct{}
+	stopOnce     sync.Once
+	frameMu      sync.Mutex
 }
 
 // Init constructs an emulator. A nil saveStore disables battery save I/O.
@@ -81,7 +84,7 @@ func Init(cart *cartridge.Cartridge, saveStore saves.Store, conf *config.Config,
 		gbc.loadBatteryRAM()
 	}
 
-	gbc.gpu.LinkScreen(gbc.io.GetScreenOutputChannel())
+	gbc.linkFrameOutput()
 
 	gbc.setupBoot()
 
@@ -96,13 +99,57 @@ func Init(cart *cartridge.Cartridge, saveStore saves.Store, conf *config.Config,
 }
 
 func (gbc *GomeboyColor) Run(frameRunnerWrapper func(func())) {
-	for !gbc.stopped {
+	runFrame := func() { gbc.runFrame(gbc.doFrame) }
+	runDebugFrame := func() { gbc.runFrame(gbc.doFrameWithDebug) }
+	for !gbc.isStopping() {
 		if !gbc.debugOptions.debuggerOn {
-			frameRunnerWrapper(gbc.doFrame)
+			frameRunnerWrapper(runFrame)
 		} else {
-			frameRunnerWrapper(gbc.doFrameWithDebug)
+			frameRunnerWrapper(runDebugFrame)
 		}
 	}
+}
+
+func (gbc *GomeboyColor) runFrame(frame func()) {
+	gbc.frameMu.Lock()
+	defer gbc.frameMu.Unlock()
+	if !gbc.isStopping() {
+		frame()
+	}
+}
+
+func (gbc *GomeboyColor) isStopping() bool {
+	select {
+	case <-gbc.stopping:
+		return true
+	default:
+		return false
+	}
+}
+
+func (gbc *GomeboyColor) linkFrameOutput() {
+	if output, ok := gbc.io.(interface {
+		FramePublisher() func(*types.Screen) bool
+	}); ok {
+		if publish := output.FramePublisher(); publish != nil {
+			gbc.gpu.LinkFrameOutput(func(screen *types.Screen) {
+				if !publish(screen) {
+					gbc.requestStop()
+				}
+			})
+			return
+		}
+	}
+
+	output := gbc.io.GetScreenOutputChannel()
+	gbc.gpu.LinkFrameOutput(func(screen *types.Screen) {
+		// Legacy receivers can retain the snapshot after the next VBlank.
+		frame := *screen
+		select {
+		case output <- &frame:
+		case <-gbc.stopping:
+		}
+	})
 }
 
 func (gbc *GomeboyColor) RunIO() {
@@ -168,7 +215,7 @@ func newGomeboyColor(cart *cartridge.Cartridge, conf *config.Config, saveStore s
 	gbc.hDMA = dma.NewHDMA(gbc.mmu)
 	gbc.oamDMA = dma.NewOAMDMA(gbc.mmu)
 	gbc.cpu.LinkOAMDMA(gbc.oamDMA)
-	gbc.stopped = false
+	gbc.stopping = make(chan struct{})
 
 	gbc.gpu = gpu.NewGPU()
 	gbc.apu = apu.NewAPU()
@@ -204,6 +251,9 @@ func (gbc *GomeboyColor) doFrameWithDebug() {
 	for gbc.frameDots < FRAME_CYCLES {
 		if gbc.cpu.PC == gbc.debugOptions.breakWhen {
 			gbc.pause()
+			if gbc.isStopping() {
+				return
+			}
 		}
 
 		if gbc.config.DumpState && !gbc.cpu.Halted {
@@ -304,13 +354,19 @@ func (gbc *GomeboyColor) setupWithoutBoot() {
 	gbc.mmu.WriteByteAt(0xFFFF, 0x00)
 }
 
+func (gbc *GomeboyColor) requestStop() {
+	gbc.stopOnce.Do(func() { close(gbc.stopping) })
+}
+
 func (gbc *GomeboyColor) onClose() {
+	gbc.requestStop()
+	gbc.frameMu.Lock()
+	defer gbc.frameMu.Unlock()
 	if gbc.saveStore != nil {
 		if err := gbc.saveBatteryRAM(); err != nil {
 			log.Printf("Could not write the battery save for %s: %v", gbc.cart.ID, err)
 		}
 	}
-	gbc.stopped = true
 }
 
 func (gbc *GomeboyColor) loadBatteryRAM() {
@@ -349,7 +405,13 @@ func (gbc *GomeboyColor) pause() {
 		b.Flush()
 		fmt.Fprint(b, "> ")
 		b.Flush()
+		// Allow shutdown to save battery RAM while the debugger waits for input.
+		gbc.frameMu.Unlock()
 		instruction, _ = r.ReadString('\n')
+		gbc.frameMu.Lock()
+		if gbc.isStopping() {
+			return
+		}
 		b.Flush()
 		var instructions []string = strings.Split(strings.Replace(instruction, "\n", "", -1), " ")
 		b.Flush()
