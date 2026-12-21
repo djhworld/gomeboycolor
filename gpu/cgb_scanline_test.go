@@ -8,6 +8,7 @@ func TestCGBBackgroundAndWindowTileRows(t *testing.T) {
 	g.Write(LCDC, 0xE1) // Signed tile IDs, separate window tile map.
 	g.Write(SCROLLX, 253)
 	g.Write(SCROLLY, 2)
+	g.Write(CGB_VRAM_BANK_SELECT, 0xFF)
 
 	backgroundMap := TILEMAP0 & 0x1FFF
 	windowMap := TILEMAP1 & 0x1FFF
@@ -48,13 +49,20 @@ func TestCGBBackgroundAndWindowTileRows(t *testing.T) {
 	checkPixels(0, 1, true, "321")       // Fine scroll starts in column 31.
 	checkPixels(3, 2, false, "02310321") // The map wraps to column 0.
 	checkPixels(155, 3, false, "12301")  // The final tile is clipped.
+	if got := g.Read(CGB_VRAM_BANK_SELECT); got != 0xFF {
+		t.Errorf("background rendering changed VBK to %#02x", got)
+	}
 
 	g.ly = 2 // Use tile row 2 in the window, with WY left at 0.
 	g.Write(SCROLLY, 0)
 	g.Write(WX, 154)
 	g.RenderBackgroundScanline()
+	g.Write(CGB_VRAM_BANK_SELECT, 0xFE)
 	g.RenderWindowScanline()
 	checkPixels(146, 0, false, "0")
 	checkPixels(147, 1, false, "10321")
 	checkPixels(152, 2, true, "02310321")
+	if got := g.Read(CGB_VRAM_BANK_SELECT); got != 0xFE {
+		t.Errorf("window rendering changed VBK to %#02x", got)
+	}
 }
