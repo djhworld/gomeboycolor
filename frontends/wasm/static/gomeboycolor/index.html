@@ -6,78 +6,23 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>gomeboycolor</title>
 	<link rel="stylesheet" href="css/bootstrap.min.css" />
+	<link rel="stylesheet" href="css/handheld.css" />
 	<script type="text/javascript" src="js/base64js.min.js"></script>
 	<script type="text/javascript" src="js/utils.js"></script>
 	<script type="text/javascript" src="js/audio.js"></script>
+	<script type="text/javascript" src="js/game-controls.js"></script>
 	<script type="text/javascript" src="js/snapshots.js"></script>
 	<script type="text/javascript" src="js/save-picker.js"></script>
 	<script type="text/javascript" src="js/jquery.min.js"></script>
 	<script type="text/javascript" src="js/bootstrap.min.js"></script>
 	<style type="text/css">
 		body {
-			background-color: #472981;
-			color: #ebf2f5;
-		}
-
-		#screen {
-			width: 800px;
-			margin-left: auto;
-			margin-right: auto;
-			display: block;
-
-		}
-
-		#screen-div {
-			background-color: #34383b;
-			border: 1px #000 solid;
-			border-radius: 12px;
-			border-bottom-right-radius: 50px;
-			border-bottom-left-radius: 50px;
-			margin-left: auto;
-			margin-right: auto;
-			display: block;
-			padding: 0px;
-			width: 800px;
-			height: 510px;
-			margin-top: 15px;
-
+			background-color: #f4efe5;
+			color: #2b2333;
 		}
 
 		.buttons {
 			margin-top: 12px;
-		}
-
-		h1#title {
-			color: #ebf2f5;
-			font-style: italic;
-			font-weight: bold;
-		}
-
-		h1#title small {
-			font-family: "Comic Sans MS", sans-serif;
-			font-style: normal;
-			font-weight: 900 !important;
-			font-size: 2.5rem;
-		}
-
-		h1#title small span.c {
-			color: #7d2259;
-		}
-
-		h1#title small span.o1 {
-			color: #635690;
-		}
-
-		h1#title small span.l {
-			color: #7d9375;
-		}
-
-		h1#title small span.o2 {
-			color: #c8ca81;
-		}
-
-		h1#title small span.r {
-			color: #176eb1;
 		}
 
 		.hidden {
@@ -86,24 +31,17 @@
 
 		#files-label {
 			cursor: pointer;
-
+			background-color: #582459;
+			border-color: #582459;
 		}
 
-		h6#me {
-			font-size: 10px;
+		#files-label:hover {
+			background-color: #431b45;
+			border-color: #431b45;
 		}
 
 		a {
 			color: #dedede;
-		}
-
-		h6#me a {
-			text-decoration: none;
-			color: #dedede;
-		}
-
-		h6#me a:hover {
-			text-decoration: underline;
 		}
 
 		.modal-content {
@@ -134,15 +72,15 @@
 
 		footer {
 			font-size: 12px;
-			color: #aeaeae;
+			color: #554b60;
 		}
 
-		footer a {
-			color: #aeaeae;
+		footer a,
+		footer a:hover {
+			color: inherit;
 		}
 
 		footer a:hover {
-			color: #aeaeae;
 			text-decoration: underline;
 		}
 
@@ -228,11 +166,6 @@
 			gap: .5rem;
 		}
 
-		@media (max-width: 830px) {
-			#screen, #screen-div { width: 100%; }
-			#screen-div { height: auto; padding-bottom: .5rem; }
-		}
-
 		@media (max-width: 420px) {
 			#resume-save { flex-basis: 100%; }
 		}
@@ -241,16 +174,36 @@
 
 <body>
 	<div class="container">
-		<div id="screen-div">
-			<div style="width:100%; height:30px; text-align:right;"><span style="margin-right:8px;" class="badge badge-secondary"
-				 id="frameRate"></span></div>
-			<canvas id="screen" tabindex="-1"></canvas>
-			<h1 id="title" class="text-center">GOME BOY <small><span class="c">C</span><span class="o1">O</span><span class="l">L</span><span
-					 class="o2">O</span><span class="r">R</span></small></h1>
-			<h6 id="me" class="text-center"><a href="https://djhworld.github.io/about">by djhworld</a>&nbsp;|&nbsp;<span id="loadedFile"
-				 title="The current loaded ROM">(No ROM loaded)</span></h6>
-		</div>
+		<div class="handheld">
+			<div class="handheld-display">
+				<div class="screen-bezel">
+					<canvas id="screen" width="160" height="144" tabindex="-1" aria-label="Game screen"></canvas>
+					<div class="screen-status">
+						<span id="loadedFile" title="The current loaded ROM">No ROM loaded</span>
+						<span id="frameRate"></span>
+					</div>
+				</div>
+				<h1 id="title">GOME BOY <small><span>C</span><span>O</span><span>L</span><span>O</span><span>R</span></small></h1>
+			</div>
 
+			<fieldset id="game-controls" class="game-controls" disabled>
+				<legend class="sr-only">Game controls</legend>
+				<div class="d-pad" role="group" aria-label="Directional pad">
+					<button type="button" data-game-key="ArrowUp" aria-label="Up">▲</button>
+					<button type="button" data-game-key="ArrowLeft" aria-label="Left">◀</button>
+					<button type="button" data-game-key="ArrowRight" aria-label="Right">▶</button>
+					<button type="button" data-game-key="ArrowDown" aria-label="Down">▼</button>
+				</div>
+				<div class="action-buttons">
+					<button type="button" data-game-key="x" aria-keyshortcuts="X">B <span class="key-hint" aria-hidden="true">(X)</span></button>
+					<button type="button" data-game-key="z" aria-keyshortcuts="Z">A <span class="key-hint" aria-hidden="true">(Z)</span></button>
+				</div>
+				<div class="system-buttons">
+					<button type="button" data-game-key="s" aria-keyshortcuts="S">Select <span class="key-hint" aria-hidden="true">(S)</span></button>
+					<button type="button" data-game-key="a" aria-keyshortcuts="A">Start <span class="key-hint" aria-hidden="true">(A)</span></button>
+				</div>
+			</fieldset>
+		</div>
 
 		<div id="emulator-config" class="buttons text-center">
 			<input type="file" class="hidden" id="files" name="files[]" />
@@ -258,10 +211,10 @@
 			<button type="button" class="btn btn-danger hidden" onClick="stop();" id="stop">Stop</button>
 			<div id="save-status" role="status"></div>
 			<br />
-			<button type="button" style="margin-top:4px;" class="btn btn-info btn-sm" data-toggle="modal" data-target="#controlsModal">
+			<button type="button" style="margin-top:4px;" class="btn btn-outline-dark btn-sm" data-toggle="modal" data-target="#controlsModal">
 				Controls
 			</button>
-			<button type="button" style="margin-top:4px;" class="btn btn-info btn-sm" data-toggle="modal" data-target="#aboutModal">
+			<button type="button" style="margin-top:4px;" class="btn btn-outline-dark btn-sm" data-toggle="modal" data-target="#aboutModal">
 				About
 			</button>
 			<br />
@@ -330,9 +283,9 @@
 		</div>
 		<footer>
 			<div class="inner text-center">
-				<a href="https://djhworld.github.io">djhworld.github.io</a>&nbsp;|&nbsp;
-				<a href="https://github.com/djhworld/gomeboycolor-wasm">github</a>&nbsp;|&nbsp;
-				<a href="https://djhworld.github.io/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">Blog post about this</a>
+				<a href="https://djharper.dev/">djharper.dev</a>&nbsp;|&nbsp;
+				<a href="https://github.com/djhworld/gomeboycolor">GitHub</a>&nbsp;|&nbsp;
+				<a href="https://djharper.dev/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">Blog post about this</a>
 			</div>
 		</footer>
 
@@ -368,7 +321,7 @@
 							<li>✅&nbsp;Gameboy Color support</li>
 						</ul>
 
-                        <p>Read this <a href="https://djhworld.github.io/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">blog post</a> for more information</p>
+                        <p>Read this <a href="https://djharper.dev/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">blog post</a> for more information</p>
 
 
 					</div>
@@ -469,17 +422,16 @@
 
 			var emulatorWorker = null;
 			var romHash = "";
-			var HANDLERS = [];
 			var canvas = document.getElementById("screen");
 			var context = canvas.getContext("2d");
-			const screenWidth = 160;
-			const screenHeight = 144;
-			const screenX = canvas.width / 4;
-			const screenY = 4;
+			const screenWidth = canvas.width;
+			const screenHeight = canvas.height;
 			let frameAvailable = false;
 			var ROM_NAME = null;
 			var ROM_DATA = "";
 			const gameAudio = new GameAudio();
+			const gameControls = new GameControls(document.getElementById("game-controls"),
+				(message, keyCode) => emulatorWorker.postMessage([message, keyCode]));
 			const romInput = document.getElementById("files");
 			const chooseROMButton = document.getElementById("files-label");
 			const stopButton = document.getElementById("stop");
@@ -658,17 +610,8 @@
 				chooseROMButton.classList.add("hidden");
 				document.title = "gomeboycolor - " + ROM_NAME;
 				document.getElementById("loadedFile").textContent = ROM_NAME;
-				canvas.focus();
-
-				let keydownhandler = function (e) {
-					emulatorWorker.postMessage(["kd", e.which])
-				}
-				let keyuphandler = function (e) {
-					emulatorWorker.postMessage(["ku", e.which])
-				}
-				createEventListener("keydown", keydownhandler);
-				createEventListener("keyup", keyuphandler);
-
+				gameControls.setEnabled(true);
+				canvas.focus({preventScroll: true});
 			}
 
 			async function savePreview() {
@@ -679,8 +622,7 @@
 					preview.height = screenHeight / 2;
 					const previewContext = preview.getContext("2d");
 					previewContext.imageSmoothingEnabled = false;
-					previewContext.drawImage(canvas, screenX, screenY, screenWidth, screenHeight,
-						0, 0, preview.width, preview.height);
+					previewContext.drawImage(canvas, 0, 0, preview.width, preview.height);
 					return await new Promise(resolve => preview.toBlob(resolve, "image/png"));
 				} catch (error) {
 					console.warn("Could not capture a save preview", error);
@@ -695,6 +637,7 @@
 
 			function handleStop() {
 				savePicker.hide();
+				gameControls.setEnabled(false);
 				gameAudio.close();
 				emulatorWorker.terminate();
 				emulatorWorker = null;
@@ -704,16 +647,11 @@
 
 			function updateCanvas(screenData) {
 				const imageData = new ImageData(screenData, screenWidth, screenHeight);
-				context.putImageData(imageData, screenX, screenY);
+				context.putImageData(imageData, 0, 0);
 				frameAvailable = true;
 			}
 
 			function reset() {
-				for (var item in HANDLERS) {
-					console.log("Removing event handler" + HANDLERS[item].e);
-					document.removeEventListener(HANDLERS[item].e, HANDLERS[item].h, false);
-				}
-				HANDLERS = [];
 				ROM_NAME = null;
 				ROM_DATA = "";
 				romHash = "";
@@ -739,25 +677,19 @@
 
 				context.clearRect(0, 0, canvas.width, canvas.height);
 				context.fillStyle = "#bfc5ab";
-				context.fillRect(screenX, screenY, screenWidth, screenHeight);
+				context.fillRect(0, 0, screenWidth, screenHeight);
 
 			}
 
 			function stop() {
 				if (emulatorWorker && !stopButton.disabled) {
+					gameControls.setEnabled(false);
 					gameAudio.close();
 					stopButton.disabled = true;
 					stopButton.textContent = "Stopping...";
 					saveStatus.textContent = "Saving session…";
 					emulatorWorker.postMessage(["stop", {}]);
 				}
-			}
-
-			function createEventListener(event, handler) {
-				document.addEventListener(event, handler);
-				HANDLERS.push(
-					{ "e": event, "h": handler },
-				);
 			}
 
 			reset();
