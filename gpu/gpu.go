@@ -56,6 +56,9 @@ type RawTile [16]byte
 type Tile [8][8]int
 type Palette [4]types.RGB
 
+// decodedTile stores the 2-bit palette indices used by the renderer.
+type decodedTile [8][8]byte
+
 type GPU struct {
 	observers             []GPUObserver
 	screenData            types.Screen
@@ -82,7 +85,7 @@ type GPU struct {
 	obp1                         byte
 	cgbVramBankSelectionRegister byte
 	RunningColorGBHardware       bool
-	currentTileLineDotData       *[8]int
+	currentTileLineDotData       *[8]byte
 
 	bgrdOn         bool
 	spritesOn      bool
@@ -94,7 +97,7 @@ type GPU struct {
 	bgTilemap     types.Word
 	windowTilemap types.Word
 	rawTiledata   [2][512]RawTile
-	tiledata      [2][512]Tile
+	tiledata      [2][512]decodedTile
 	sprites8x8    [40]Sprite
 	sprites8x16   [40]Sprite
 
@@ -169,7 +172,7 @@ func (g *GPU) Reset() {
 	g.cgbOBJPWriteSpecReg = *new(CGBPaletteSpecRegister)
 	g.cgbBackgroundPalettes = *new([8]CGBPalette)
 	g.cgbObjectPalettes = *new([8]CGBPalette)
-	g.currentTileLineDotData = new([8]int)
+	g.currentTileLineDotData = new([8]byte)
 }
 
 func (g *GPU) updateMode(m byte) {
@@ -504,18 +507,18 @@ func (g *GPU) UpdateTile(addr types.Word, value byte, bank byte) {
 	decodeTileRow(&g.tiledata[bank][tileID][row], raw[row*2], raw[row*2+1])
 }
 
-func decodeTile(raw RawTile) Tile {
-	var tile Tile
+func decodeTile(raw RawTile) decodedTile {
+	var tile decodedTile
 	for row := range tile {
 		decodeTileRow(&tile[row], raw[row*2], raw[row*2+1])
 	}
 	return tile
 }
 
-func decodeTileRow(pixels *[8]int, low, high byte) {
+func decodeTileRow(pixels *[8]byte, low, high byte) {
 	for x := range pixels {
 		bit := 7 - x
-		pixels[x] = int((low>>bit)&1 | ((high>>bit)&1)<<1)
+		pixels[x] = (low>>bit)&1 | ((high>>bit)&1)<<1
 	}
 }
 
@@ -568,7 +571,7 @@ func (g *GPU) drawCGBScanline(tilemapOffset, lineOffset types.Word, screenX, til
 		for ; screenX < tileEnd; screenX++ {
 			dot := g.currentTileLineDotData[tileX]
 			g.screenData[g.ly][screenX] = palette[dot].ToRGB()
-			g.rawScreenDotData[g.ly][screenX] = dot
+			g.rawScreenDotData[g.ly][screenX] = int(dot)
 			g.cgbBackgroundPriority[g.ly][screenX] = tileInfo.HasPriority
 			tileX++
 		}
@@ -584,9 +587,9 @@ func (g *GPU) drawNonCGBScanline(tilemapOffset, lineOffset types.Word, screenX, 
 
 	for ; screenX < DISPLAY_WIDTH; screenX++ {
 		//draw the pixel to the screenData data buffer (running through the bgPalette)
-		color := g.bgPalette[g.tiledata[0][tileId][tileY][tileX]]
-		g.screenData[g.ly][screenX] = color
-		g.rawScreenDotData[g.ly][screenX] = g.tiledata[0][tileId][tileY][tileX]
+		dot := g.tiledata[0][tileId][tileY][tileX]
+		g.screenData[g.ly][screenX] = g.bgPalette[dot]
+		g.rawScreenDotData[g.ly][screenX] = int(dot)
 
 		//move along line in tile until you reach the end
 		tileX++
@@ -731,7 +734,7 @@ func (g *GPU) DrawSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) {
 func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int, objectPixels *[DISPLAY_WIDTH]bool) {
 	if s.SpriteAttributes().X >= 0 && s.SpriteAttributes().Y >= 0 {
 		//tile data can come from one of two banks in CGB mode
-		var t *Tile = &g.tiledata[s.SpriteAttributes().CGBBankNo][tileId]
+		t := &g.tiledata[s.SpriteAttributes().CGBBankNo][tileId]
 		formatTileLine(t, tileY, s.SpriteAttributes().ShouldFlipHorizontally, s.SpriteAttributes().ShouldFlipVertically, g.currentTileLineDotData)
 
 		sx, sy := s.SpriteAttributes().X-8, s.SpriteAttributes().Y-16
@@ -750,7 +753,7 @@ func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int, 
 
 					if g.bgrdOn {
 						bgDotData := g.rawScreenDotData[adjY][adjX]
-						objDotData := g.currentTileLineDotData[tileX]
+						objDotData := int(g.currentTileLineDotData[tileX])
 						result := calculateObjToBackgroundPriority(g.cgbBackgroundPriority[adjY][adjX], s.SpriteAttributes().SpriteHasPriority, bgDotData, objDotData)
 						if result != OBJ_PRIORITY {
 							continue
@@ -767,7 +770,7 @@ func (g *GPU) drawCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int, 
 func (g *GPU) drawNonCGBSpriteTileLine(s Sprite, tileId, screenYOffset, tileY int) {
 	if s.SpriteAttributes().X >= 0 && s.SpriteAttributes().Y >= 0 {
 		//tile data in non CGB mode only comes from bank 0
-		var t *Tile = &g.tiledata[0][tileId]
+		t := &g.tiledata[0][tileId]
 		formatTileLine(t, tileY, s.SpriteAttributes().ShouldFlipHorizontally, s.SpriteAttributes().ShouldFlipVertically, g.currentTileLineDotData)
 
 		sx, sy := s.SpriteAttributes().X-8, s.SpriteAttributes().Y-16
@@ -866,31 +869,16 @@ func (g *GPU) DumpTilemap(tileMapAddr types.Word, tileDataSigned bool) [256][256
 	return result
 }
 
-// (Static method) Format a tile according to the vertical/horizontal flipping instructions
-func formatTileLine(t *Tile, tileY int, flipHorizontal, flipVertical bool, tileLineStorageArea *[8]int) {
-	//flip both
-	if flipVertical && flipHorizontal {
-		for x := 0; x < 8; x++ {
-			tileLineStorageArea[x] = t[7-tileY][7-x]
-		}
-		return
-	}
-
+func formatTileLine(t *decodedTile, tileY int, flipHorizontal, flipVertical bool, tileLineStorageArea *[8]byte) {
 	if flipVertical {
-		for i := 0; i < len(t[7-tileY]); i++ {
-			tileLineStorageArea[i] = t[7-tileY][i]
-		}
-		return
+		tileY = 7 - tileY
 	}
-
+	row := &t[tileY]
 	if flipHorizontal {
-		for x := 0; x < 8; x++ {
-			tileLineStorageArea[x] = t[tileY][7-x]
+		for x := range row {
+			tileLineStorageArea[x] = row[7-x]
 		}
 		return
 	}
-
-	for i := 0; i < len(t[tileY]); i++ {
-		tileLineStorageArea[i] = t[tileY][i]
-	}
+	*tileLineStorageArea = *row
 }
