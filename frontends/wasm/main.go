@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -15,7 +18,6 @@ import (
 	"github.com/djhworld/gomeboycolor/cartridge"
 	"github.com/djhworld/gomeboycolor/config"
 	"github.com/djhworld/gomeboycolor/gbc"
-	"github.com/djhworld/gomeboycolor/saves"
 )
 
 const TITLE string = "gomeboycolor"
@@ -23,31 +25,59 @@ const TITLE string = "gomeboycolor"
 var BUILD_DATE string
 
 func main() {
+	runEmulator()
+	// The page terminates the worker after handling the result. Keep Go alive
+	// while IndexedDB commits so queued runtime timers can still run.
+	select {}
+}
+
+func runEmulator() {
 	fmt.Printf("%s\n", TITLE)
 	fmt.Printf("Built on: %s\n", BUILD_DATE)
 	fmt.Println("Copyright (c) 2013-2018. Daniel James Harper.")
 	fmt.Println("http://djhworld.github.io/gomeboycolor")
 	fmt.Println(strings.Repeat("*", 120))
 
-	var emulatorSetup *EmulatorSetup = new(EmulatorSetup)
-	webworker.SendLaunchOK()
+	var emulatorSetup EmulatorSetup
+	start, removeSetupListener := listenForSetup(&emulatorSetup)
+	launch := <-start
+	batterySave := launch.Get("batterySave")
+	if batterySave.Type() == js.TypeString && batterySave.String() != "" {
+		if err := loadBatterySave(emulatorSetup.cart, batterySave.String()); err != nil {
+			log.Printf("Could not load the legacy battery save: %v", err)
+		}
+	}
 
-	awaitSetup(emulatorSetup)
-
+	ioHandler := NewWebIO(
+		emulatorSetup.config.FrameRateLock,
+		emulatorSetup.config.Headless,
+		emulatorSetup.config.DisplayFPS,
+	)
 	emulator, err := gbc.Init(
 		emulatorSetup.cart,
-		emulatorSetup.saveStore,
+		nil,
 		emulatorSetup.config,
-		NewWebIO(
-			emulatorSetup.config.FrameRateLock,
-			emulatorSetup.config.Headless,
-			emulatorSetup.config.DisplayFPS,
-		),
+		ioHandler,
 	)
 
 	if err != nil {
-		log.Fatal(err)
+		removeSetupListener()
+		webworker.SendStartFailed(err)
+		return
 	}
+	restored := false
+	snapshot := launch.Get("snapshot")
+	for !snapshot.IsNull() {
+		if err := loadSnapshot(emulator, snapshot); err != nil {
+			webworker.SendRestoreFailed(err)
+			snapshot = (<-start).Get("snapshot")
+			continue
+		}
+		ioHandler.KeyHandler.ReleaseAll()
+		restored = true
+		break
+	}
+	removeSetupListener()
 
 	fps := emulatorSetup.config.FrameRateLock
 	if emulatorSetup.sound {
@@ -60,25 +90,58 @@ func main() {
 	// Pace emulation even when the LCD is off and no frames reach CoreIO.
 	frameInterval := time.Second / time.Duration(fps)
 	nextFrame := time.Now()
-	go emulator.Run(func(doFrame func()) {
-		time.Sleep(time.Until(nextFrame))
-		now := time.Now()
-		if now.Sub(nextFrame) >= frameInterval {
-			nextFrame = now
-		}
-		nextFrame = nextFrame.Add(frameInterval)
-		doFrame()
-	})
+	runDone := make(chan struct{})
+	go func() {
+		defer close(runDone)
+		emulator.Run(func(doFrame func()) {
+			time.Sleep(time.Until(nextFrame))
+			now := time.Now()
+			if now.Sub(nextFrame) >= frameInterval {
+				nextFrame = now
+			}
+			nextFrame = nextFrame.Add(frameInterval)
+			doFrame()
+		})
+	}()
 
-	//set the IO controller to run indefinitely (it waits for screen updates)
+	webworker.SendStartOK(restored)
 	emulator.RunIO()
+	<-runDone
 
-	webworker.SendStopOK()
-	log.Println("Goodbye!")
+	saveSnapshot(emulator)
 }
 
-func awaitSetup(emulatorSetup *EmulatorSetup) {
-	var done bool = false
+func loadBatterySave(cart *cartridge.Cartridge, encoded string) error {
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return err
+	}
+	return cart.LoadRam(bytes.NewReader(data))
+}
+
+func loadSnapshot(emulator *gbc.GomeboyColor, snapshot js.Value) error {
+	data := make([]byte, snapshot.Get("byteLength").Int())
+	js.CopyBytesToGo(data, snapshot)
+	compressed, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	defer compressed.Close()
+	return emulator.LoadState(compressed)
+}
+
+func saveSnapshot(emulator *gbc.GomeboyColor) {
+	var data bytes.Buffer
+	compressed := gzip.NewWriter(&data)
+	if err := errors.Join(emulator.SaveState(compressed), compressed.Close()); err != nil {
+		webworker.SendSnapshotFailed(err)
+		return
+	}
+	webworker.SendSnapshot(data.Bytes())
+}
+
+func listenForSetup(emulatorSetup *EmulatorSetup) (<-chan js.Value, func()) {
+	start := make(chan js.Value, 1)
 
 	messageCB := js.FuncOf(func(_ js.Value, args []js.Value) any {
 		input := args[0].Get("data")
@@ -87,38 +150,28 @@ func awaitSetup(emulatorSetup *EmulatorSetup) {
 			if err := emulatorSetup.handleInit(input.Index(1)); err != nil {
 				webworker.SendInitFailed(err)
 			} else {
-				webworker.SendInitOK()
+				webworker.SendInitOK(emulatorSetup.cart.ROMHash(), emulatorSetup.cart.ID)
 			}
-		case "get-game-id":
-			gameId := emulatorSetup.handleGetGameId()
-			webworker.SendGotGameId(gameId)
-		case "load-save":
-			emulatorSetup.handleLoadGame(input.Index(1))
-			webworker.SendLoadSaveOK()
 		case "start":
-			done = true
+			start <- input.Index(1)
 		}
 		return nil
 	})
 
 	js.Global().Get("self").Call("addEventListener", "message", messageCB, false)
 
-	defer func() {
+	webworker.SendLaunchOK()
+	return start, func() {
 		log.Println("Removing temporary message event handler")
 		js.Global().Get("self").Call("removeEventListener", "message", messageCB, false)
 		messageCB.Release()
-	}()
-
-	for !done {
-		time.Sleep(50 * time.Millisecond)
 	}
 }
 
 type EmulatorSetup struct {
-	saveStore saves.Store
-	cart      *cartridge.Cartridge
-	config    *config.Config
-	sound     bool
+	cart   *cartridge.Cartridge
+	config *config.Config
+	sound  bool
 }
 
 func (e *EmulatorSetup) handleInit(initData js.Value) error {
@@ -155,21 +208,6 @@ func (e *EmulatorSetup) handleInit(initData js.Value) error {
 		}
 
 		e.cart = cart
-	}
-
-	return nil
-}
-
-func (e *EmulatorSetup) handleGetGameId() string {
-	return e.cart.ID
-}
-
-func (e *EmulatorSetup) handleLoadGame(saveData js.Value) error {
-	webStore := NewWebStore()
-	e.saveStore = webStore
-
-	if saveDataStr := saveData.String(); saveDataStr != "" {
-		return webStore.PutSave(e.cart.ID, saveDataStr)
 	}
 
 	return nil

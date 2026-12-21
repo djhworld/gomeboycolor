@@ -48,7 +48,17 @@ choose a different port.
 
 See [here](https://github.com/djhworld/gomeboycolor#features)
 
-Battery saves are stored on in the browser LocalStorage
+Click **Stop** before leaving and wait for the saved confirmation. The browser
+keeps the five most recent sessions per ROM in this site's IndexedDB. Each
+save can show a preview of the last frame displayed during the session.
+
+Choose the same ROM again to see its saved sessions, with the latest selected.
+You can continue from an older save, start a new game, or delete an individual
+save. Starting a new game keeps your existing saves. A ROM without saved
+sessions starts immediately and can load a legacy battery save from
+localStorage if one exists.
+
+[See the save picker](images/save-picker.png).
 
 Sound is enabled by default when you click **Choose ROM**. Clear **Sound** before
 loading a ROM to play silently. Headless mode also runs without audio.
