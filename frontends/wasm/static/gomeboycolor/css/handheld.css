@@ -1,0 +1,215 @@
+.handheld {
+	--case: #472981;
+	--ink: #f6edff;
+	width: 100%;
+	max-width: 31rem;
+	margin: .75rem auto 0;
+	padding: clamp(.75rem, 4vw, 1.5rem);
+	border: 1px solid #3b216e;
+	border-radius: 1.25rem 1.25rem 3.5rem 1.25rem;
+	background: var(--case);
+	color: var(--ink);
+	box-shadow: inset 0 1px 0 #ffffff66, inset 0 -5px 0 #351c66, 0 8px 22px #30204340;
+}
+
+.handheld-display {
+	min-width: 0;
+}
+
+.screen-bezel {
+	padding: clamp(.5rem, 2.5vw, 1rem);
+	border-radius: .75rem .75rem 2rem .75rem;
+	background: #34343e;
+}
+
+#screen {
+	display: block;
+	width: 100%;
+	height: auto;
+	background: #bfc5ab;
+	image-rendering: pixelated;
+}
+
+.screen-status {
+	display: flex;
+	justify-content: space-between;
+	gap: .5rem;
+	padding-top: .35rem;
+	color: #eeeaf4;
+	font-size: .75rem;
+}
+
+#loadedFile {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+#frameRate {
+	flex-shrink: 0;
+}
+
+#title {
+	margin: .5rem 0 .75rem;
+	font-size: clamp(1rem, 4vw, 1.45rem);
+	font-weight: 800;
+	font-style: italic;
+}
+
+#title small {
+	font-weight: inherit;
+	letter-spacing: .07em;
+}
+
+#title small span:nth-child(1) { color: #ffb4d2; }
+#title small span:nth-child(2) { color: #d6bcff; }
+#title small span:nth-child(3) { color: #b8e3b7; }
+#title small span:nth-child(4) { color: #ffe098; }
+#title small span:nth-child(5) { color: #b6dcff; }
+
+.game-controls {
+	--direction-size: clamp(2.75rem, 9vw, 3.25rem);
+	display: grid;
+	grid-template-columns: auto auto;
+	justify-content: space-between;
+	align-items: center;
+	gap: .25rem .5rem;
+}
+
+.game-controls button,
+.d-pad {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+
+.game-controls button {
+	border: 0;
+	cursor: pointer;
+}
+
+.game-controls button:disabled {
+	cursor: default;
+	opacity: .85;
+}
+
+.game-controls button:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 2px;
+	z-index: 1;
+}
+
+.d-pad {
+	display: grid;
+	grid-template: repeat(3, var(--direction-size)) / repeat(3, var(--direction-size));
+	grid-template-areas: ". up ." "left center right" ". down .";
+}
+
+.d-pad::after,
+.d-pad button {
+	background: #2e2b32;
+	color: #e1dce5;
+	box-shadow: inset 0 -4px 0 #1d1b20;
+}
+
+.d-pad::after {
+	content: "";
+	grid-area: center;
+	pointer-events: none;
+}
+
+.d-pad [data-game-key="ArrowUp"] { grid-area: up; border-radius: .4rem .4rem 0 0; }
+.d-pad [data-game-key="ArrowDown"] { grid-area: down; border-radius: 0 0 .4rem .4rem; }
+.d-pad [data-game-key="ArrowLeft"] { grid-area: left; border-radius: .4rem 0 0 .4rem; }
+.d-pad [data-game-key="ArrowRight"] { grid-area: right; border-radius: 0 .4rem .4rem 0; }
+
+.action-buttons {
+	display: flex;
+	gap: clamp(.4rem, 2vw, .75rem);
+	align-items: center;
+	padding-right: .15rem;
+}
+
+.action-buttons button {
+	width: clamp(2.85rem, 12vw, 3.6rem);
+	aspect-ratio: 1;
+	padding: 0;
+	border-radius: 50%;
+	background: #d9b5e7;
+	color: #261638;
+	font-weight: 800;
+	box-shadow: inset 0 -4px 0 #ae86c5;
+}
+
+.action-buttons button:first-child {
+	margin-top: 1.65rem;
+}
+
+.system-buttons {
+	grid-column: 1 / -1;
+	display: flex;
+	justify-content: center;
+	gap: .65rem;
+}
+
+.system-buttons button {
+	min-width: 4.25rem;
+	min-height: 2.75rem;
+	padding: .3rem .65rem;
+	border-radius: 2rem;
+	background: #cfbfdf;
+	color: #261638;
+	box-shadow: inset 0 -3px 0 #a695ba;
+	font-size: .75rem;
+	font-weight: 700;
+}
+
+.key-hint {
+	display: none;
+	font-size: .8em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.key-hint {
+		display: inline;
+	}
+}
+
+.d-pad button.is-pressed {
+	background: #56505c;
+}
+
+.action-buttons button.is-pressed,
+.system-buttons button.is-pressed {
+	box-shadow: inset 0 3px 0 #24102070;
+	transform: translateY(2px);
+}
+
+@media (orientation: landscape) and (max-height: 530px) {
+	.handheld {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: .75rem;
+		max-width: 40rem;
+		padding: 1rem;
+	}
+
+	.handheld-display {
+		width: min(100%, 62vh);
+		justify-self: center;
+	}
+
+	#title {
+		font-size: 1rem;
+	}
+
+	.game-controls {
+		--direction-size: 2.75rem;
+	}
+
+	.action-buttons button {
+		width: clamp(2.85rem, 12vh, 3.6rem);
+	}
+}
