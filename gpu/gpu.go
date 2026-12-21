@@ -535,27 +535,23 @@ func (g *GPU) DrawScanline(tilemapOffset, lineOffset types.Word, screenX, tileX,
 }
 
 func (g *GPU) drawCGBScanline(tilemapOffset, lineOffset types.Word, screenX, tileX, tileY int) {
-	//get tile attributes to start from
-	tileNumber, tileInfo := g.getCGBBackgroundTileAttrs(tilemapOffset, lineOffset)
+	for screenX < DISPLAY_WIDTH {
+		tileNumber, tileInfo := g.getCGBBackgroundTileAttrs(tilemapOffset, lineOffset)
+		tile := &g.tiledata[tileInfo.BankNo][tileNumber]
+		formatTileLine(tile, tileY, tileInfo.FlipHorizontally, tileInfo.FlipVertically, g.currentTileLineDotData)
+		palette := &g.cgbBackgroundPalettes[tileInfo.PaletteNo]
 
-	for ; screenX < DISPLAY_WIDTH; screenX++ {
-		var t *Tile = &g.tiledata[tileInfo.BankNo][tileNumber]
-		formatTileLine(t, tileY, tileInfo.FlipHorizontally, tileInfo.FlipVertically, g.currentTileLineDotData)
-
-		//draw the pixel to the screenData data buffer (running through the color palette)
-		g.screenData[g.ly][screenX] = g.cgbBackgroundPalettes[tileInfo.PaletteNo][g.currentTileLineDotData[tileX]].ToRGB()
-		g.rawScreenDotData[g.ly][screenX] = g.currentTileLineDotData[tileX]
-		g.cgbBackgroundPriority[g.ly][screenX] = tileInfo.HasPriority
-
-		//move along line in tile until you reach the end
-		tileX++
-		if tileX == 8 {
-			tileX = 0
-			lineOffset = (lineOffset + 1) % 32
-
-			//get next tile in line
-			tileNumber, tileInfo = g.getCGBBackgroundTileAttrs(tilemapOffset, lineOffset)
+		tileEnd := min(screenX+8-tileX, DISPLAY_WIDTH)
+		for ; screenX < tileEnd; screenX++ {
+			dot := g.currentTileLineDotData[tileX]
+			g.screenData[g.ly][screenX] = palette[dot].ToRGB()
+			g.rawScreenDotData[g.ly][screenX] = dot
+			g.cgbBackgroundPriority[g.ly][screenX] = tileInfo.HasPriority
+			tileX++
 		}
+
+		tileX = 0
+		lineOffset = (lineOffset + 1) % 32
 	}
 }
 
