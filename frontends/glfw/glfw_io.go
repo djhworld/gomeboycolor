@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"unsafe"
 
 	"github.com/djhworld/gomeboycolor/inputoutput"
 	"github.com/djhworld/gomeboycolor/types"
@@ -79,6 +80,7 @@ type glfwDisplay struct {
 	Name                 string
 	ScreenSizeMultiplier int
 	window               *glfw.Window
+	frameTexture         uint32
 }
 
 func (s *glfwDisplay) init(title string, screenSizeMultiplier int) error {
@@ -113,7 +115,15 @@ func (s *glfwDisplay) init(title string, screenSizeMultiplier int) error {
 		return err
 	}
 
-	gl.ClearColor(0.255, 0.255, 0.255, 0)
+	gl.GenTextures(1, &s.frameTexture)
+	gl.BindTexture(gl.TEXTURE_2D, s.frameTexture)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGB8,
+		int32(inputoutput.SCREEN_WIDTH), int32(inputoutput.SCREEN_HEIGHT),
+		0, gl.RGB, gl.UNSIGNED_BYTE, nil)
+	gl.Enable(gl.TEXTURE_2D)
 
 	s.window = window
 
@@ -126,6 +136,7 @@ func (s *glfwDisplay) Stop() {
 		return
 	}
 	log.Println("Stopping display")
+	gl.DeleteTextures(1, &s.frameTexture)
 	s.window.Destroy()
 	glfw.Terminate()
 }
@@ -136,27 +147,23 @@ func (s *glfwDisplay) DrawFrame(screenData *types.Screen) {
 	}
 	fw, fh := s.window.GetFramebufferSize()
 	gl.Viewport(0, 0, int32(fw), int32(fh))
-	gl.MatrixMode(gl.PROJECTION)
-	gl.LoadIdentity()
-	gl.Ortho(0, float64(inputoutput.SCREEN_WIDTH*s.ScreenSizeMultiplier), float64(inputoutput.SCREEN_HEIGHT*s.ScreenSizeMultiplier), 0, -1, 1)
-	gl.ClearColor(0.255, 0.255, 0.255, 0)
-	gl.Clear(gl.COLOR_BUFFER_BIT)
-	gl.MatrixMode(gl.MODELVIEW)
-	gl.LoadIdentity()
+	gl.BindTexture(gl.TEXTURE_2D, s.frameTexture)
+	// Screen stores tightly packed RGB pixels with the top row first.
+	gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0,
+		int32(inputoutput.SCREEN_WIDTH), int32(inputoutput.SCREEN_HEIGHT),
+		gl.RGB, gl.UNSIGNED_BYTE, unsafe.Pointer(screenData))
 
-	gl.Clear(gl.COLOR_BUFFER_BIT)
-	gl.Disable(gl.DEPTH_TEST)
-	gl.PointSize(float32(s.ScreenSizeMultiplier) * 2.0)
-	gl.Begin(gl.POINTS)
-	for y := 0; y < inputoutput.SCREEN_HEIGHT; y++ {
-		for x := 0; x < inputoutput.SCREEN_WIDTH; x++ {
-			var pixel types.RGB = screenData[y][x]
-			gl.Color3ub(pixel.Red, pixel.Green, pixel.Blue)
-			gl.Vertex2i(int32(x*s.ScreenSizeMultiplier), int32(y*s.ScreenSizeMultiplier))
-		}
-	}
-
+	gl.Begin(gl.TRIANGLE_STRIP)
+	gl.TexCoord2f(0, 1)
+	gl.Vertex2f(-1, -1)
+	gl.TexCoord2f(1, 1)
+	gl.Vertex2f(1, -1)
+	gl.TexCoord2f(0, 0)
+	gl.Vertex2f(-1, 1)
+	gl.TexCoord2f(1, 0)
+	gl.Vertex2f(1, 1)
 	gl.End()
+
 	glfw.PollEvents()
 	s.window.SwapBuffers()
 }
