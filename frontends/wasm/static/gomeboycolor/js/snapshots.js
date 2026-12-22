@@ -75,6 +75,22 @@ function writeSnapshot(romHash, snapshot, preview = null) {
     ].slice(0, snapshotLimit));
 }
 
-function deleteSnapshot(romHash, id) {
-    return snapshotHistory(romHash, history => history.filter(save => save.id !== id));
+async function deleteSnapshot(romHash, id) {
+    // Safari can lose access to a Blob's backing file when the IndexedDB
+    // record that supplied it is overwritten. Copy previews before rewriting it.
+    const previews = new Map();
+    const history = await readSnapshots(romHash);
+    await Promise.all(history.filter(save => save.id !== id && save.preview instanceof Blob).map(async save => {
+        try {
+            const bytes = await save.preview.arrayBuffer();
+            previews.set(save.id, new Blob([bytes], {type: save.preview.type}));
+        } catch (error) {
+            console.warn("Could not copy a save preview", error);
+        }
+    }));
+
+    return snapshotHistory(romHash, current => current.filter(save => save.id !== id).map(save => {
+        const preview = previews.get(save.id);
+        return preview ? {...save, preview} : save;
+    }));
 }
