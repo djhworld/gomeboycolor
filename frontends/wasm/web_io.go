@@ -40,8 +40,9 @@ var DefaultControlScheme inputoutput.ControlScheme = inputoutput.ControlScheme{
 // WebIO is for running the emulator in a web environment
 type WebIO struct {
 	*inputoutput.CoreIO
-	html5Display *html5CanvasDisplay
-	saveRequests chan struct{}
+	html5Display   *html5CanvasDisplay
+	saveRequests   chan struct{}
+	reloadRequests chan js.Value
 }
 
 func NewWebIO(frameRateLock int64, headless bool, displayFps bool) *WebIO {
@@ -57,7 +58,12 @@ func NewWebIO(frameRateLock int64, headless bool, displayFps bool) *WebIO {
 
 	core := inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, html5Display)
 	core.EnableFrameReuse()
-	return &WebIO{core, html5Display, make(chan struct{}, 1)}
+	return &WebIO{
+		CoreIO:         core,
+		html5Display:   html5Display,
+		saveRequests:   make(chan struct{}, 1),
+		reloadRequests: make(chan js.Value, 1),
+	}
 }
 
 func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error {
@@ -76,6 +82,11 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 		case "save":
 			select {
 			case i.saveRequests <- struct{}{}:
+			default:
+			}
+		case "reload":
+			select {
+			case i.reloadRequests <- input.Index(1):
 			default:
 			}
 		case "stop":

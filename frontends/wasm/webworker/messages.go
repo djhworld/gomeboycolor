@@ -37,6 +37,14 @@ func SendRestoreFailed(err error) {
 	postMessage("restore-failed", err.Error())
 }
 
+func SendReloadResult(err error) {
+	if err != nil {
+		postMessage("reload-result", err.Error())
+		return
+	}
+	postMessage("reload-result", nil)
+}
+
 func SendSnapshot(snapshot []byte, colorHardware bool) {
 	postBytes("snapshot", "Uint8Array", snapshot, colorHardware)
 }
