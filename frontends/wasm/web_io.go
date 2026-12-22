@@ -41,6 +41,7 @@ var DefaultControlScheme inputoutput.ControlScheme = inputoutput.ControlScheme{
 type WebIO struct {
 	*inputoutput.CoreIO
 	html5Display *html5CanvasDisplay
+	saveRequests chan struct{}
 }
 
 func NewWebIO(frameRateLock int64, headless bool, displayFps bool) *WebIO {
@@ -56,7 +57,7 @@ func NewWebIO(frameRateLock int64, headless bool, displayFps bool) *WebIO {
 
 	core := inputoutput.NewCoreIO(frameRateLock, headless, frameRateReporter, html5Display)
 	core.EnableFrameReuse()
-	return &WebIO{core, html5Display}
+	return &WebIO{core, html5Display, make(chan struct{}, 1)}
 }
 
 func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error {
@@ -72,6 +73,11 @@ func (i *WebIO) Init(title string, screenSize int, onCloseHandler func()) error 
 			i.KeyHandler.KeyUp(input.Index(1).Int())
 		case "kd":
 			i.KeyHandler.KeyDown(input.Index(1).Int())
+		case "save":
+			select {
+			case i.saveRequests <- struct{}{}:
+			default:
+			}
 		case "stop":
 			self.Call("removeEventListener", "message", messageCB, false)
 			messageCB.Release()

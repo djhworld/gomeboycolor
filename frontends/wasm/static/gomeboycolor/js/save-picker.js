@@ -15,6 +15,7 @@ class SavePicker {
         this.resume = dialog.querySelector("#resume-save");
         this.fresh = dialog.querySelector("#start-fresh");
         this.dateFormat = new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"});
+        this.relativeDateFormat = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
 
         dialog.querySelector("form").addEventListener("submit", event => {
             event.preventDefault();
@@ -49,10 +50,12 @@ class SavePicker {
         this.setBusy(false, notice);
         this.render(saves);
         this.dialog.showModal();
+        this.timeUpdate = setInterval(() => this.updateSaveTimes(), 1000);
         (saves.length ? this.resume : this.fresh).focus();
     }
 
     hide() {
+        clearInterval(this.timeUpdate);
         this.saves = null;
         this.dialog.close();
         this.showOptions();
@@ -92,8 +95,18 @@ class SavePicker {
                 latest.textContent = "Latest save";
                 details.append(latest);
             }
-            const date = document.createElement("span");
-            date.textContent = label;
+            const date = document.createElement(save.savedAt === null ? "span" : "time");
+            if (save.savedAt === null) {
+                date.textContent = label;
+            } else {
+                date.dateTime = new Date(save.savedAt).toISOString();
+                const age = document.createElement("span");
+                age.className = "save-age";
+                const timestamp = document.createElement("small");
+                timestamp.className = "save-timestamp";
+                timestamp.textContent = label;
+                date.append(age, timestamp);
+            }
             details.append(date);
             choice.append(radio);
             if (showPreviews) {
@@ -127,6 +140,34 @@ class SavePicker {
         this.resume.hidden = saves.length === 0;
         this.fresh.classList.toggle("btn-primary", saves.length === 0);
         this.fresh.classList.toggle("btn-outline-light", saves.length > 0);
+        this.updateSaveTimes();
+    }
+
+    updateSaveTimes() {
+        const now = Date.now();
+        for (const date of this.list.querySelectorAll("time")) {
+            const label = this.formatSaveAge(Date.parse(date.dateTime), now);
+            const age = date.querySelector(".save-age");
+            if (age.textContent !== label) age.textContent = label;
+        }
+    }
+
+    formatSaveAge(savedAt, now) {
+        const seconds = (savedAt - now) / 1000;
+        if (Math.abs(seconds) < 60) {
+            return this.relativeDateFormat.format(Math.trunc(seconds), "second");
+        }
+        if (Math.abs(seconds) < 3600) {
+            return this.relativeDateFormat.format(Math.trunc(seconds / 60), "minute");
+        }
+
+        const saveDay = new Date(savedAt).setHours(0, 0, 0, 0);
+        const currentDay = new Date(now).setHours(0, 0, 0, 0);
+        // Local midnights can be 23 or 25 hours apart around a clock change.
+        const days = Math.round((saveDay - currentDay) / 86_400_000);
+        return days
+            ? this.relativeDateFormat.format(days, "day")
+            : this.relativeDateFormat.format(Math.trunc(seconds / 3600), "hour");
     }
 
     setBusy(busy, message) {

@@ -21,25 +21,6 @@
 			color: #2b2333;
 		}
 
-		.buttons {
-			margin-top: 12px;
-		}
-
-		.hidden {
-			display: none;
-		}
-
-		#files-label {
-			cursor: pointer;
-			background-color: #582459;
-			border-color: #582459;
-		}
-
-		#files-label:hover {
-			background-color: #431b45;
-			border-color: #431b45;
-		}
-
 		a {
 			color: #dedede;
 		}
@@ -106,6 +87,7 @@
 
 		#save-list {
 			display: grid;
+			grid-template-columns: minmax(0, 1fr);
 			gap: .4rem;
 			list-style: none;
 			margin: 0 0 .75rem;
@@ -134,6 +116,7 @@
 			align-items: center;
 			flex: 1;
 			gap: .6rem;
+			min-width: 0;
 			margin: 0;
 			padding: .25rem 0;
 			cursor: pointer;
@@ -141,6 +124,12 @@
 
 		#save-list strong { display: block; }
 		#save-list input { accent-color: #ab8ff1; }
+		.save-age, .save-timestamp { display: block; }
+
+		.save-timestamp {
+			color: #d1c4e4;
+			font-size: .8rem;
+		}
 
 		.save-preview {
 			display: grid;
@@ -162,8 +151,30 @@
 			gap: .5rem;
 		}
 
+		#stop-confirmation button {
+			min-width: 3rem;
+			min-height: 2.75rem;
+		}
+
 		@media (max-width: 420px) {
 			#resume-save { flex-basis: 100%; }
+			#save-list label { gap: .4rem; }
+			.save-preview {
+				flex-basis: 60px;
+				width: 60px;
+				height: 54px;
+			}
+		}
+
+		@media (max-width: 360px) {
+			.save-dialog { padding: .75rem; }
+			#save-list li { gap: .35rem; padding-inline: .4rem; }
+			#save-list label { font-size: .875rem; }
+			.save-preview {
+				flex-basis: 48px;
+				width: 48px;
+				height: 43.2px;
+			}
 		}
 	</style>
 </head>
@@ -180,7 +191,25 @@
 							<span id="frameRate"></span>
 						</div>
 					</div>
-					<h1 id="title">GOME BOY <small><span>C</span><span>O</span><span>L</span><span>O</span><span>R</span></small></h1>
+					<div class="handheld-labels">
+						<h1 id="title">GOME BOY <small><span>C</span><span>O</span><span>L</span><span>O</span><span>R</span></small></h1>
+						<input type="file" id="files" hidden />
+						<button type="button" id="files-label" class="handheld-button">Choose ROM</button>
+						<div id="session-actions" class="session-actions" role="group" aria-label="Session controls" hidden>
+							<button type="button" id="save" class="handheld-button">
+								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+									<path d="M2 2h9l3 3v9H2z M5 2v4h6V2 M5 14V9h6v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+								</svg>
+								Save
+							</button>
+							<button type="button" id="stop" class="handheld-button" aria-haspopup="dialog">
+								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+									<rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor" />
+								</svg>
+								Stop
+							</button>
+						</div>
+					</div>
 				</div>
 
 				<fieldset id="game-controls" class="game-controls" disabled>
@@ -200,15 +229,6 @@
 						<button type="button" data-game-key="a" aria-keyshortcuts="A">Start <span class="key-hint" aria-hidden="true">(A)</span></button>
 					</div>
 				</fieldset>
-			</div>
-
-			<div class="emulator-actions buttons text-center">
-				<input type="file" class="hidden" id="files" name="files[]" />
-				<div class="cartridge-slot">
-					<button type="button" id="files-label" title="Choose a ROM file to load" class="btn btn-primary text-center">Choose ROM</button>
-					<button type="button" class="btn btn-danger hidden" onClick="stop();" id="stop">Stop</button>
-				</div>
-				<div id="save-status" role="status"></div>
 			</div>
 		</div>
 
@@ -259,8 +279,8 @@
 					<div class="modal-body">
 						<p><a href="https://github.com/djhworld/gomeboycolor">gomeboycolor</a> is a Game Boy and Game Boy Color
 							emulator written in Go that runs in your browser via WebAssembly.</p>
-						<p>Play with sound using the on-screen controls or your keyboard. Stop saves your current session
-						in this browser. Choose the same ROM again to resume a saved session.</p>
+						<p>Play with sound using the on-screen controls or your keyboard. Use Save to create a save during play.
+						When you stop, choose whether to save before exiting. Choose the same ROM again to resume a saved session.</p>
 						<p>Read the <a href="https://djharper.dev/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">original WebAssembly port write-up</a>.</p>
 					</div>
 				</div>
@@ -304,7 +324,7 @@
 					<fieldset>
 						<legend class="sr-only">Choose a save</legend>
 						<ul id="save-list"></ul>
-						<p class="save-hint">Starting fresh keeps your existing saves. Stop saves your current session and keeps the five most recent.</p>
+						<p class="save-hint">Starting a new game keeps your existing saves. Up to five saves are kept per ROM.</p>
 						<p id="save-picker-status" role="status"></p>
 						<div class="save-actions">
 							<button id="cancel-save-picker" type="button" class="btn btn-link text-light">Cancel</button>
@@ -323,6 +343,14 @@
 				</div>
 			</div>
 		</dialog>
+		<dialog id="stop-confirmation" class="save-dialog" aria-labelledby="stop-confirmation-title">
+			<h2 id="stop-confirmation-title">Save before stopping?</h2>
+			<form method="dialog" class="save-actions">
+				<button type="submit" value="discard" class="btn btn-outline-light">No</button>
+				<button type="submit" value="save" class="btn btn-primary" autofocus>Yes</button>
+			</form>
+		</dialog>
+		<div id="save-status" class="session-toast" role="status"></div>
 
 		<script type="text/javascript">
 			function saveSettings() {
@@ -367,8 +395,13 @@
 			const playArea = document.getElementById("play-area");
 			const romInput = document.getElementById("files");
 			const chooseROMButton = document.getElementById("files-label");
+			const sessionActions = document.getElementById("session-actions");
+			const saveButton = document.getElementById("save");
 			const stopButton = document.getElementById("stop");
+			const stopConfirmation = document.getElementById("stop-confirmation");
 			const saveStatus = document.getElementById("save-status");
+			let toastTimeout;
+			let snapshotAction = null;
 			const savePicker = new SavePicker(
 				document.getElementById("save-picker"),
 				{
@@ -385,6 +418,26 @@
 				}
 			);
 			romInput.addEventListener("change", handleFileSelect(run));
+			saveButton.addEventListener("click", () => requestSnapshot("save"));
+			stopButton.addEventListener("click", () => {
+				gameControls.setEnabled(false);
+				stopConfirmation.returnValue = "";
+				stopConfirmation.showModal();
+			});
+			stopConfirmation.addEventListener("close", () => {
+				if (sessionActions.hidden) return;
+				switch (stopConfirmation.returnValue) {
+					case "save":
+						requestSnapshot("stop");
+						break;
+					case "discard":
+						showToast("");
+						handleStop();
+						break;
+					default:
+						gameControls.setEnabled(true);
+				}
+			});
 			chooseROMButton.addEventListener("click", function () {
 				// Open audio directly from the user gesture, before reading the ROM.
 				if (document.getElementById("sound").checked && !document.getElementById("headless").checked) {
@@ -399,7 +452,7 @@
 				}
 				ROM_NAME = romName;
 				ROM_DATA = romData;
-				saveStatus.textContent = "";
+				showToast("");
 
 				console.log("Loading worker....");
 				emulatorWorker = new Worker('js/worker.js');
@@ -439,14 +492,14 @@
 					case "start-ok":
 						handleStart();
 						if (msg[1]) {
-							saveStatus.textContent = "Resumed saved session.";
+							showToast("Resumed saved session.");
 						}
 						break;
 					case "snapshot":
 						persistSnapshot(emulatorWorker, romHash, msg[1]);
 						break;
 					case "snapshot-failed":
-						failSession("Could not save the snapshot: " + msg[1]);
+						finishSnapshot("Could not save the snapshot: " + msg[1]);
 						break;
 					case "frame-rate-report":
 						handleFrameRateReport(msg[1])
@@ -515,13 +568,25 @@
 					if (worker !== emulatorWorker) return;
 					await writeSnapshot(romHash, snapshot, preview);
 					if (worker === emulatorWorker) {
-						saveStatus.textContent = "Session saved. Choose this ROM again to see your saves.";
-						handleStop();
+						finishSnapshot(snapshotAction === "stop"
+							? "Session saved. Choose this ROM again to see your saves."
+							: "Session saved.");
 					}
 				} catch (error) {
 					if (worker === emulatorWorker) {
-						failSession("Could not save the snapshot: " + error.message);
+						finishSnapshot("Could not save the snapshot: " + error.message);
 					}
+				}
+			}
+
+			function finishSnapshot(message) {
+				showToast(message);
+				if (snapshotAction === "stop") {
+					handleStop();
+				} else {
+					snapshotAction = null;
+					saveButton.disabled = false;
+					stopButton.disabled = false;
 				}
 			}
 
@@ -537,8 +602,8 @@
 			function handleStart() {
 				playArea.classList.add("is-playing");
 				savePicker.hide();
-				stopButton.classList.remove("hidden");
-				chooseROMButton.classList.add("hidden");
+				sessionActions.hidden = false;
+				chooseROMButton.hidden = true;
 				document.title = "gomeboycolor - " + ROM_NAME;
 				document.getElementById("loadedFile").textContent = ROM_NAME;
 				gameControls.setEnabled(true);
@@ -561,13 +626,22 @@
 				}
 			}
 
-			function failSession(message) {
+			function showToast(message) {
+				clearTimeout(toastTimeout);
 				saveStatus.textContent = message;
+				if (message) {
+					toastTimeout = setTimeout(() => { saveStatus.textContent = ""; }, 4000);
+				}
+			}
+
+			function failSession(message) {
+				showToast(message);
 				handleStop();
 			}
 
 			function handleStop() {
 				savePicker.hide();
+				stopConfirmation.close();
 				gameControls.setEnabled(false);
 				gameAudio.close();
 				emulatorWorker.terminate();
@@ -589,10 +663,11 @@
 				romHash = "";
 				frameAvailable = false;
 
-				stopButton.textContent = "Stop";
+				snapshotAction = null;
+				sessionActions.hidden = true;
+				saveButton.disabled = false;
 				stopButton.disabled = false;
-				stopButton.classList.add("hidden");
-				chooseROMButton.classList.remove("hidden");
+				chooseROMButton.hidden = false;
 				chooseROMButton.textContent = "Choose ROM";
 				chooseROMButton.disabled = false;
 				romInput.value = "";
@@ -612,15 +687,17 @@
 
 			}
 
-			function stop() {
-				if (emulatorWorker && !stopButton.disabled) {
+			function requestSnapshot(action) {
+				if (!emulatorWorker || sessionActions.hidden || snapshotAction) return;
+				snapshotAction = action;
+				saveButton.disabled = true;
+				stopButton.disabled = true;
+				if (action === "stop") {
 					gameControls.setEnabled(false);
 					gameAudio.close();
-					stopButton.disabled = true;
-					stopButton.textContent = "Stopping...";
-					saveStatus.textContent = "Saving session…";
-					emulatorWorker.postMessage(["stop", {}]);
 				}
+				showToast("Saving session…");
+				emulatorWorker.postMessage([action]);
 			}
 
 			reset();
