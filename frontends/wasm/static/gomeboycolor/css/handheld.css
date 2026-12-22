@@ -56,8 +56,17 @@
 	flex-shrink: 0;
 }
 
+.handheld-labels {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: .5rem;
+	margin-top: .25rem;
+	min-height: 2.75rem;
+}
+
 #title {
-	margin: .5rem 0 .75rem;
+	margin: 0;
 	font-size: clamp(1rem, 4vw, 1.45rem);
 	font-weight: 800;
 	font-style: italic;
@@ -73,6 +82,103 @@
 #title small span:nth-child(3) { color: #b8e3b7; }
 #title small span:nth-child(4) { color: #ffe098; }
 #title small span:nth-child(5) { color: #b6dcff; }
+
+.session-actions:not([hidden]) {
+	display: flex;
+	flex-shrink: 0;
+	gap: .25rem;
+}
+
+.session-actions .handheld-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: .3rem;
+}
+
+.session-icon {
+	width: .875rem;
+	height: .875rem;
+}
+
+.handheld-button {
+	min-width: 2.75rem;
+	min-height: 2.75rem;
+	padding: .25rem .5rem;
+	border: 1px solid #a58bcf;
+	border-radius: .55rem;
+	background: #59388f;
+	color: var(--ink);
+	box-shadow: inset 0 -3px #382065;
+	font-size: .75rem;
+	font-weight: 700;
+	touch-action: manipulation;
+}
+
+#save {
+	background: #7352a6;
+}
+
+.handheld-button:active:not(:disabled) {
+	box-shadow: inset 0 2px #382065;
+}
+
+.handheld-button:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
+
+.handheld-button:disabled {
+	opacity: .7;
+}
+
+#files-label {
+	flex-shrink: 0;
+	padding-inline: .75rem;
+	color: #28153e;
+	background: #e3c8f0;
+	border-color: #f2e0fa;
+	box-shadow: inset 0 -3px #b38ac9;
+}
+
+#files-label:hover:not(:disabled) {
+	background: #eedbf7;
+}
+
+#files-label:active:not(:disabled) {
+	box-shadow: inset 0 2px #b38ac9;
+}
+
+#files-label::before {
+	content: "";
+	display: inline-block;
+	width: 1em;
+	height: .9em;
+	margin-inline-end: .45em;
+	vertical-align: -.05em;
+	border-radius: .16em .16em .06em .06em;
+	background: linear-gradient(#38215e 68%, #8864a5 68%);
+}
+
+.session-toast {
+	position: fixed;
+	right: max(1rem, env(safe-area-inset-right));
+	bottom: max(1rem, env(safe-area-inset-bottom));
+	z-index: 1060;
+	max-width: min(22rem, calc(100% - 2rem));
+	pointer-events: none;
+	color: #f6edff;
+	font-size: .875rem;
+	overflow-wrap: anywhere;
+}
+
+.session-toast:not(:empty) {
+	padding: .65rem .9rem;
+	border: 1px solid #8969bb;
+	border-radius: .65rem;
+	background: #30204a;
+	box-shadow: 0 4px 16px #23163866;
+}
 
 .game-controls {
 	--direction-size: clamp(2.75rem, 9vw, 3.25rem);
@@ -195,8 +301,7 @@
 	@supports (height: 100dvh) {
 		.play-area {
 			display: grid;
-			grid-template-rows: minmax(0, 1fr) auto;
-			gap: .5rem;
+			grid-template-rows: minmax(0, 1fr);
 			height: max(25rem, 100dvh);
 			margin-inline: -15px; /* Bootstrap container gutters */
 			padding: .5rem clamp(.75rem, 4vw, 1.25rem);
@@ -216,7 +321,6 @@
 			box-shadow: none;
 		}
 
-		.handheld-display,
 		.screen-bezel {
 			display: grid;
 			grid-template-rows: minmax(0, 1fr) auto;
@@ -224,6 +328,9 @@
 		}
 
 		.handheld-display {
+			display: grid;
+			grid-template-rows: minmax(0, 1fr) auto;
+			min-height: 0;
 			align-self: start;
 			max-height: 100%;
 		}
@@ -237,50 +344,6 @@
 		.game-controls {
 			--direction-size: clamp(2.75rem, 12vw, 3.5rem);
 			row-gap: clamp(.25rem, calc((100dvh - 650px) * .16), 2.5rem);
-		}
-
-		.play-area .emulator-actions {
-			margin-top: 0;
-		}
-
-		.emulator-actions .btn {
-			min-height: 2.75rem;
-		}
-
-		.cartridge-slot {
-			display: inline-block;
-			padding: .25rem;
-			border-radius: .7rem;
-			background: #321d5b;
-			box-shadow: inset 0 2px 4px #21133d;
-		}
-
-		.cartridge-slot #files-label {
-			color: #28153e;
-			background: #e3c8f0;
-			border-color: #f2e0fa;
-			border-radius: .4rem .4rem .2rem .2rem;
-			box-shadow: inset 0 -3px #b38ac9;
-		}
-
-		.cartridge-slot #files-label:hover {
-			background: #eedbf7;
-		}
-
-		.cartridge-slot #files-label::before {
-			content: "";
-			display: inline-block;
-			width: 1em;
-			height: .9em;
-			margin-inline-end: .45em;
-			vertical-align: -.05em;
-			border-radius: .16em .16em .06em .06em;
-			background: linear-gradient(#38215e 68%, #8864a5 68%);
-		}
-
-		.cartridge-slot .btn:focus-visible {
-			outline: 2px solid var(--ink);
-			outline-offset: 2px;
 		}
 
 		.play-area.is-playing ~ #emulator-config,

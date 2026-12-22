@@ -96,6 +96,12 @@ func runEmulator() {
 		defer close(runDone)
 		emulator.Run(func(doFrame func()) {
 			time.Sleep(time.Until(nextFrame))
+			select {
+			case <-ioHandler.saveRequests:
+				// Capture state on the emulation goroutine between frames.
+				saveSnapshot(emulator)
+			default:
+			}
 			now := time.Now()
 			if now.Sub(nextFrame) >= frameInterval {
 				nextFrame = now

@@ -9,7 +9,8 @@ all: gbc-wasm
 gbc-wasm:
 	mkdir -p "$(WEB_DIR)/css" "$(WEB_DIR)/js" "$(WEB_DIR)/wasm"
 	GOARCH=wasm GOOS=js go build -mod=readonly -ldflags "-X main.BUILD_DATE=$$(date -u +%Y-%m-%dT%H:%M:%S)" -o "$(WEB_DIR)/wasm/gbc.wasm" .
-	cp "$(WEB_SOURCE)/index.html" "$(WEB_DIR)/"
+	@build_id=$$(go tool buildid "$(WEB_DIR)/wasm/gbc.wasm") && test -n "$$build_id" && \
+	sed "s|__WASM_BUILD_ID__|$$build_id|g" "$(WEB_SOURCE)/index.html" > "$(WEB_DIR)/index.html"
 	cp "$(WEB_SOURCE)"/css/*.css "$(WEB_DIR)/css/"
 	cp $(filter-out $(WEB_SOURCE)/js/wasm_exec.js,$(wildcard $(WEB_SOURCE)/js/*.js)) "$(WEB_DIR)/js/"
 	install -m 644 "$$(go env GOROOT)/lib/wasm/wasm_exec.js" "$(WEB_DIR)/js/wasm_exec.js"
