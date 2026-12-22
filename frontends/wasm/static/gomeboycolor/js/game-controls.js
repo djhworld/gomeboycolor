@@ -9,6 +9,7 @@ class GameControls {
 		this.controls = controls;
 		this.sendKey = sendKey;
 		this.dPad = controls.querySelector(".d-pad");
+		this.actionButtons = controls.querySelector(".action-buttons");
 		this.buttons = new Map(Array.from(controls.querySelectorAll("[data-game-key]"),
 			button => [button.dataset.gameKey, button]));
 		this.sources = new Map();
@@ -16,13 +17,16 @@ class GameControls {
 
 		// iOS can start text selection even when pointerdown is canceled.
 		controls.addEventListener("touchstart", event => {
-			if (event.target.closest(".d-pad, [data-game-key]")) event.preventDefault();
+			if (event.target.closest(".d-pad, .action-buttons, [data-game-key]")) event.preventDefault();
 		}, {passive: false});
 		controls.addEventListener("pointerdown", event => this.pointerDown(event));
-		this.dPad.addEventListener("pointermove", event => {
+		controls.addEventListener("pointermove", event => {
 			const source = `pointer:${event.pointerId}`;
-			if (this.dPad.hasPointerCapture(event.pointerId) && this.sources.has(source)) {
+			if (!this.sources.has(source)) return;
+			if (this.dPad.hasPointerCapture(event.pointerId)) {
 				this.setSource(source, this.directionsAt(event));
+			} else if (this.actionButtons.hasPointerCapture(event.pointerId)) {
+				this.setSource(source, this.actionsAt(event));
 			}
 		});
 		for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
@@ -60,28 +64,58 @@ class GameControls {
 	pointerDown(event) {
 		if (this.controls.disabled || event.button !== 0) return;
 
-		const target = event.target.closest(".d-pad") || event.target.closest("[data-game-key]");
+		const selector = event.pointerType === "touch"
+			? ".d-pad, .action-buttons"
+			: ".d-pad";
+		const target = event.target.closest(selector) || event.target.closest("[data-game-key]");
 		if (!target) return;
 		event.preventDefault();
 
-		const keys = target === this.dPad ? this.directionsAt(event) : [target.dataset.gameKey];
+		let keys;
+		if (target === this.dPad) {
+			keys = this.directionsAt(event);
+		} else if (target === this.actionButtons) {
+			keys = this.actionsAt(event);
+		} else {
+			keys = [target.dataset.gameKey];
+		}
 		target.setPointerCapture(event.pointerId);
 		this.setSource(`pointer:${event.pointerId}`, keys);
 	}
 
-	directionsAt(event) {
-		const {left, right, top, bottom, width, height} = this.dPad.getBoundingClientRect();
+	actionsAt(event) {
+		const {left, right, top, bottom} = this.actionButtons.getBoundingClientRect();
 		const {clientX: x, clientY: y} = event;
 		if (x < left || x >= right || y < top || y >= bottom) return [];
 
-		// The center is neutral and the four corners combine two directions.
+		const buttonB = this.buttons.get("x").getBoundingClientRect();
+		const buttonA = this.buttons.get("z").getBoundingClientRect();
+		const middle = (buttonB.right + buttonA.left) / 2;
+		// The shared area extends into the inner edge of each button.
+		const overlap = Math.min(buttonB.width, buttonA.width) / 4;
+		if (x < middle - overlap) return ["x"];
+		if (x > middle + overlap) return ["z"];
+		return ["x", "z"];
+	}
+
+	directionsAt(event) {
+		const {left, top, width, height} = this.dPad.getBoundingClientRect();
+		const x = (event.clientX - left) / (width / 2) - 1;
+		const y = (event.clientY - top) / (height / 2) - 1;
+		const horizontal = Math.abs(x);
+		const vertical = Math.abs(y);
+		const touch = event.pointerType === "touch";
+		// Once captured, a touch can drift slightly beyond the edge of the pad.
+		const edge = touch ? 1.2 : 1;
+		if (horizontal >= edge || vertical >= edge) return [];
+		if (touch && Math.hypot(x, y) < 0.22) return [];
+
+		// On touch, require a deliberate movement along both axes for a diagonal.
+		const horizontalThreshold = touch ? vertical * 0.6 : 1 / 3;
+		const verticalThreshold = touch ? horizontal * 0.6 : 1 / 3;
 		const directions = [];
-		const column = Math.floor((x - left) / (width / 3));
-		const row = Math.floor((y - top) / (height / 3));
-		if (column === 0) directions.push("ArrowLeft");
-		if (column === 2) directions.push("ArrowRight");
-		if (row === 0) directions.push("ArrowUp");
-		if (row === 2) directions.push("ArrowDown");
+		if (horizontal > horizontalThreshold) directions.push(x < 0 ? "ArrowLeft" : "ArrowRight");
+		if (vertical > verticalThreshold) directions.push(y < 0 ? "ArrowUp" : "ArrowDown");
 		return directions;
 	}
 

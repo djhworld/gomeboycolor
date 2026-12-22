@@ -84,7 +84,8 @@
 }
 
 .game-controls button,
-.d-pad {
+.d-pad,
+.action-buttons {
 	touch-action: none;
 }
 
