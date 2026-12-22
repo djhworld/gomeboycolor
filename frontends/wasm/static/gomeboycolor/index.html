@@ -9,7 +9,7 @@
 	<link rel="stylesheet" href="css/handheld.css" />
 	<script type="text/javascript" src="js/base64js.min.js"></script>
 	<script type="text/javascript" src="js/utils.js"></script>
-	<script type="text/javascript" src="js/audio.js"></script>
+	<script type="text/javascript" src="js/audio.js?v=__WASM_BUILD_ID__"></script>
 	<script type="text/javascript" src="js/game-controls.js"></script>
 	<script type="text/javascript" src="js/snapshots.js"></script>
 	<script type="text/javascript" src="js/save-picker.js"></script>
@@ -210,6 +210,7 @@
 							</button>
 						</div>
 					</div>
+					<button type="button" id="resume-sound" class="handheld-button" hidden>Resume sound</button>
 				</div>
 
 				<fieldset id="game-controls" class="game-controls" disabled>
@@ -389,7 +390,7 @@
 			let frameAvailable = false;
 			var ROM_NAME = null;
 			var ROM_DATA = "";
-			const gameAudio = new GameAudio();
+			const gameAudio = new GameAudio(document.getElementById("resume-sound"));
 			const gameControls = new GameControls(document.getElementById("game-controls"),
 				(message, keyCode) => emulatorWorker.postMessage([message, keyCode]));
 			const playArea = document.getElementById("play-area");
@@ -513,7 +514,7 @@
 						gameAudio.configure(msg[1]);
 						break;
 					case "audio-update":
-						gameAudio.play(msg[1]);
+						gameAudio.play(msg[1], msg[2]);
 						break;
 					default:
 						console.log("Don't know how to handle" + JSON.stringify(msg));

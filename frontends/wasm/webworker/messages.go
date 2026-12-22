@@ -58,14 +58,18 @@ func SendAudio(samples []int16) {
 	for i, sample := range samples {
 		binary.LittleEndian.PutUint16(data[i*2:], uint16(sample))
 	}
-	postBytes("audio-update", "Uint8Array", data)
+	// Use a timestamp comparable across the worker and the page.
+	performance := js.Global().Get("performance")
+	capturedAt := performance.Get("timeOrigin").Float() + performance.Call("now").Float()
+	postBytes("audio-update", "Uint8Array", data, capturedAt)
 }
 
-func postBytes(action, arrayType string, data []byte) {
+func postBytes(action, arrayType string, data []byte, metadata ...any) {
 	buffer := js.Global().Get("ArrayBuffer").New(len(data))
 	js.CopyBytesToJS(js.Global().Get("Uint8Array").New(buffer), data)
 	view := js.Global().Get(arrayType).New(buffer)
-	js.Global().Call("postMessage", []interface{}{action, view}, []interface{}{buffer})
+	message := append([]any{action, view}, metadata...)
+	js.Global().Call("postMessage", message, []any{buffer})
 }
 
 func SendFrameRate(rate float32) {
