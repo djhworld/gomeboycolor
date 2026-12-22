@@ -21,6 +21,7 @@ import (
 )
 
 const TITLE string = "gomeboycolor"
+const frameRateLock = 59
 
 var BUILD_DATE string
 
@@ -189,10 +190,7 @@ func (e *EmulatorSetup) handleInit(initData js.Value) error {
 		BreakOn:       "0x0000",
 		DumpState:     false,
 		Headless:      initConfig.Get("headless").Bool(),
-		FrameRateLock: int64(initConfig.Get("fpsLock").Int()),
-	}
-	if e.config.FrameRateLock <= 0 {
-		return fmt.Errorf("frame rate must be positive")
+		FrameRateLock: frameRateLock,
 	}
 	e.sound = sound.Type() == js.TypeBoolean && sound.Bool() && !e.config.Headless
 

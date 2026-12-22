@@ -84,10 +84,6 @@
 			text-decoration: underline;
 		}
 
-		#chrome-warning {
-			cursor: pointer;
-		}
-
 		.save-dialog {
 			width: min(34rem, calc(100% - 2rem));
 			max-height: calc(100% - 2rem);
@@ -242,51 +238,6 @@
 
 			<input type="checkbox" name="config[]" id="sound" checked />
 			<label for="sound">Sound</label>
-
-			<br />
-
-			<label for="fpsLock" title="Lock the frame rate to this value. Higher values may cause keyboard input/controls to be unreliable!">Lock
-				frame rate to</label>
-			<select id="fpsLock" title="Lock the frame rate to this value. Higher values may cause keyboard input/controls to be unreliable!">
-				<option value="25">25</option>
-				<option value="26">26</option>
-				<option value="27">27</option>
-				<option value="28">28</option>
-				<option value="29">29</option>
-				<option value="30">30</option>
-				<option value="31">31</option>
-				<option value="32">32</option>
-				<option value="33">33</option>
-				<option value="34">34</option>
-				<option value="35">35</option>
-				<option value="36">36</option>
-				<option value="37">37</option>
-				<option value="38">38</option>
-				<option value="39">39</option>
-				<option value="40">40</option>
-				<option value="41">41</option>
-				<option value="42">42</option>
-				<option value="43">43</option>
-				<option value="44">44⚠️</option>
-				<option value="45">45⚠️</option>
-				<option value="46">46⚠️</option>
-				<option value="47">47⚠️</option>
-				<option value="48">48⚠️</option>
-				<option value="49">49⚠️</option>
-				<option value="50">50⚠️</option>
-				<option value="51">51⚠️</option>
-				<option value="52">52⚠️</option>
-				<option value="53">53⚠️</option>
-				<option value="54">54⚠️</option>
-				<option value="55">55⚠️</option>
-				<option value="56">56⚠️</option>
-				<option value="57">57⚠️</option>
-				<option value="58">58⚠️</option>
-				<option value="59">59⚠️</option>
-			</select>
-			<span>frames per second</span>
-			<br />
-			<strong id="chrome-warning" data-toggle="modal" data-target="#aboutModal">⚠️&nbsp;Google Chrome Warning&nbsp;⚠️</strong>
 		</div>
 		<footer>
 			<div class="inner text-center">
@@ -296,41 +247,21 @@
 			</div>
 		</footer>
 
-		<div class="modal" id="aboutModal" tabindex="-1" role="dialog" aria-labelledby="aboutModal" aria-hidden="true">
+		<div class="modal" id="aboutModal" tabindex="-1" role="dialog" aria-labelledby="aboutModalLabel" aria-hidden="true">
 			<div class="modal-dialog modal-dialog-centered" role="document">
 				<div class="modal-content">
 					<div class="modal-header">
-						<h5 class="modal-title" id="aboutModal">About</h5>
+						<h5 class="modal-title" id="aboutModalLabel">About</h5>
 						<button type="button" class="close" data-dismiss="modal" aria-label="Close">
 							<span aria-hidden="true">&times;</span>
 						</button>
 					</div>
 					<div class="modal-body">
-						<p>This is <a href="https://github.com/djhworld/gomeboycolor">gomeboycolor</a>, a Gameboy Color emulator, written
-							in Go, ported to WebAssembly.</p>
-
-						<p>The performance is not great, and it's not a perfect emulator,
-							but most games should work. I coded this a few years ago and decided to try and port it to WebAssembly.
-						</p>
-						<div class="alert alert-warn">
-							<strong>⚠️&nbsp;Google Chrome users&nbsp;⚠️</strong>
-							<p>Performance, at least for this application, is very sketchy in Chrome in comparison to Firefox and Safari.</p>
-							<p>This is a known issue and is being tracked by <a href="https://bugs.chromium.org/p/v8/issues/detail?id=8227">chromium/v8/8227</a></p>
-
-							<p>You might find keyboard controls and the 'Stop' button become unresponsive in Chrome, try adjusting the frame rate lock</p>
-						</div>
-
-
-						<h6>Features</h6>
-						<ul style="list-style-type:none;">
-							<li>✅&nbsp;Stop saves the current session in your browser.</li>
-							<li>❌&nbsp;Audio is not implemented</li>
-							<li>✅&nbsp;Gameboy Color support</li>
-						</ul>
-
-                        <p>Read this <a href="https://djharper.dev/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">blog post</a> for more information</p>
-
-
+						<p><a href="https://github.com/djhworld/gomeboycolor">gomeboycolor</a> is a Game Boy and Game Boy Color
+							emulator written in Go that runs in your browser via WebAssembly.</p>
+						<p>Play with sound using the on-screen controls or your keyboard. Stop saves your current session
+						in this browser. Choose the same ROM again to resume a saved session.</p>
+						<p>Read the <a href="https://djharper.dev/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/">original WebAssembly port write-up</a>.</p>
 					</div>
 				</div>
 			</div>
@@ -393,13 +324,6 @@
 		</dialog>
 
 		<script type="text/javascript">
-			document.getElementById("fpsLock").value = 59;
-			if (navigator.userAgent.includes("Chrome/")) {
-				document.getElementById("chrome-warning").classList.remove("hidden");
-			} else {
-				document.getElementById("chrome-warning").classList.add("hidden");
-			}
-
 			function saveSettings() {
 				window.localStorage.setItem("config", JSON.stringify({
 					"headless": document.getElementById("headless").checked,
@@ -487,7 +411,6 @@
 				}
 				chooseROMButton.textContent = "Loading...";
 				chooseROMButton.disabled = true;
-				document.getElementById("fpsLock").disabled = true;
 
 				let config = document.getElementsByName("config[]");
 				for (var i = 0, len = config.length; i < len; i++) {
@@ -549,7 +472,6 @@
 			function handleInit() {
 				console.log("Emulator has launched in a web worker");
 				console.log("Posting ROM to worker....");
-				var fpsLock = document.getElementById("fpsLock");
 				emulatorWorker.postMessage(
 					[
 						"init",
@@ -561,7 +483,6 @@
 							"config": {
 								"skipBoot": document.getElementById("skipBoot").checked,
 								"colorMode": document.getElementById("colorMode").checked,
-								"fpsLock": parseInt(fpsLock.options[fpsLock.selectedIndex].value),
 								"headless": document.getElementById("headless").checked,
 								"showfps": document.getElementById("showFps").checked,
 								"sound": gameAudio.context !== null && document.getElementById("sound").checked
@@ -677,7 +598,6 @@
 				document.title = "gomeboycolor";
 				document.getElementById("loadedFile").innerHTML = "No ROM loaded";
 				document.getElementById("frameRate").innerHTML = "";
-				document.getElementById("fpsLock").disabled = false;
 				let config = document.getElementsByName("config[]");
 				for (var i = 0, len = config.length; i < len; i++) {
 					config[i].disabled = false;
