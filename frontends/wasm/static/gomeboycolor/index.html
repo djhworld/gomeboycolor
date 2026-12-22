@@ -651,6 +651,7 @@
 					await writeSnapshot(romHash, snapshot, preview, colorHardware);
 					if (worker === emulatorWorker) {
 						checkpoint = snapshot;
+						if (snapshotAction === "save") gameAudio.playSaveConfirmation();
 						finishSnapshot(snapshotAction === "stop"
 							? "Session saved. Choose this ROM again to see your saves."
 							: "Session saved.");

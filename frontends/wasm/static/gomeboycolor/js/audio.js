@@ -141,6 +141,30 @@ class GameAudio {
         this.nextTime += buffer.duration / playbackRate;
     }
 
+    playSaveConfirmation() {
+        const context = this.context;
+        if (document.hidden || context?.state !== "running" || this.stalledAt !== null) return;
+
+        try {
+            const start = context.currentTime;
+            const end = start + 0.12;
+            const tone = context.createOscillator();
+            const volume = context.createGain();
+            tone.type = "sine";
+            tone.frequency.setValueAtTime(660, start);
+            tone.frequency.exponentialRampToValueAtTime(880, start + 0.05);
+            volume.gain.setValueAtTime(0, start);
+            volume.gain.linearRampToValueAtTime(0.05, start + 0.01);
+            volume.gain.exponentialRampToValueAtTime(0.001, end);
+            tone.connect(volume);
+            volume.connect(context.destination);
+            tone.start(start);
+            tone.stop(end);
+        } catch (error) {
+            console.warn("Could not play save confirmation", error);
+        }
+    }
+
     close() {
         this.format = null;
         this.closeContext();
