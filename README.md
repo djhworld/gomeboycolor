@@ -3,6 +3,8 @@ gomeboycolor
 
 **This project is a work in progress and is no way near complete!**
 
+![Super Mario Bros. Deluxe gameplay on the WASM handheld with Save and Stop buttons below the screen](frontends/wasm/images/super-mario-bros-deluxe.png)
+
 Nintendo Gameboy Color emulator
 
 This is a backend library that provides the core emulator runtime, it is designed to be used in conjuction with a frontend. 
