@@ -294,6 +294,15 @@ func (gbc *GomeboyColor) checkBootModeStatus() {
 	}
 }
 
+// ColorHardware reports the hardware mode selected for the game. During boot,
+// it reports the mode that will take effect when the boot ROM finishes.
+func (gbc *GomeboyColor) ColorHardware() bool {
+	if gbc.inBootMode {
+		return gbc.config.ColorMode
+	}
+	return gbc.mmu.RunningColorGBHardware
+}
+
 // Determine if ColorGB hardware should be enabled
 func (gbc *GomeboyColor) setHardwareMode(isColor bool) {
 	if isColor {

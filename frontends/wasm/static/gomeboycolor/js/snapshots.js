@@ -64,17 +64,49 @@ function decodeSnapshotHistory(record) {
     throw new Error("The stored save history is invalid.");
 }
 
-function readSnapshots(romHash) {
-    return snapshotHistory(romHash);
+async function withSnapshotModes(saves) {
+    return Promise.all(saves.map(async save => {
+        if (typeof save.colorHardware === "boolean") return save;
+        return {...save, colorHardware: await readSnapshotMode(save.data)};
+    }));
 }
 
-function writeSnapshot(romHash, snapshot, preview = null) {
+async function readSnapshotMode(data) {
+    try {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
+        // Match the core's decoded size limit for save states.
+        let size = 0;
+        const bounded = stream.pipeThrough(new TransformStream({
+            transform(chunk, controller) {
+                size += chunk.byteLength;
+                if (size > 2 * 1024 * 1024) throw new Error("Save state exceeds the size limit.");
+                controller.enqueue(chunk);
+            }
+        }));
+        const {version, state} = await new Response(bounded).json();
+        if (version === 1 && typeof state?.in_boot_mode === "boolean") {
+            // The memory bus switches mode at the end of boot. The GPU mode
+            // also depends on the cartridge, so use the memory bus after boot.
+            const mode = state.in_boot_mode ? state.color_mode : state.mmu?.ColorHardware;
+            if (typeof mode === "boolean") return mode;
+        }
+    } catch {
+        // The picker can still show the save and let the emulator try to restore it.
+    }
+    return null;
+}
+
+async function readSnapshots(romHash) {
+    return withSnapshotModes(await snapshotHistory(romHash));
+}
+
+function writeSnapshot(romHash, snapshot, preview, colorHardware) {
     const id = crypto.getRandomValues(new Uint32Array(4)).join("-");
     return snapshotHistory(romHash, history => [
-        {id, savedAt: Date.now(), data: snapshot, preview}, ...history
+        {id, savedAt: Date.now(), data: snapshot, preview, colorHardware}, ...history
     ].slice(0, snapshotLimit));
 }
 
-function deleteSnapshot(romHash, id) {
-    return snapshotHistory(romHash, history => history.filter(save => save.id !== id));
+async function deleteSnapshot(romHash, id) {
+    return withSnapshotModes(await snapshotHistory(romHash, history => history.filter(save => save.id !== id)));
 }

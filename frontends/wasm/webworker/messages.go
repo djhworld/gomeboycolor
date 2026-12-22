@@ -37,8 +37,8 @@ func SendRestoreFailed(err error) {
 	postMessage("restore-failed", err.Error())
 }
 
-func SendSnapshot(snapshot []byte) {
-	postBytes("snapshot", "Uint8Array", snapshot)
+func SendSnapshot(snapshot []byte, colorHardware bool) {
+	postBytes("snapshot", "Uint8Array", snapshot, colorHardware)
 }
 
 func SendSnapshotFailed(err error) {
@@ -61,11 +61,12 @@ func SendAudio(samples []int16) {
 	postBytes("audio-update", "Uint8Array", data)
 }
 
-func postBytes(action, arrayType string, data []byte) {
+func postBytes(action, arrayType string, data []byte, metadata ...any) {
 	buffer := js.Global().Get("ArrayBuffer").New(len(data))
 	js.CopyBytesToJS(js.Global().Get("Uint8Array").New(buffer), data)
 	view := js.Global().Get(arrayType).New(buffer)
-	js.Global().Call("postMessage", []interface{}{action, view}, []interface{}{buffer})
+	message := append([]any{action, view}, metadata...)
+	js.Global().Call("postMessage", message, []any{buffer})
 }
 
 func SendFrameRate(rate float32) {
