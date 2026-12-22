@@ -66,7 +66,10 @@ func SendAudio(samples []int16) {
 	for i, sample := range samples {
 		binary.LittleEndian.PutUint16(data[i*2:], uint16(sample))
 	}
-	postBytes("audio-update", "Uint8Array", data)
+	// Use a timestamp comparable across the worker and the page.
+	performance := js.Global().Get("performance")
+	capturedAt := performance.Get("timeOrigin").Float() + performance.Call("now").Float()
+	postBytes("audio-update", "Uint8Array", data, capturedAt)
 }
 
 func postBytes(action, arrayType string, data []byte, metadata ...any) {
