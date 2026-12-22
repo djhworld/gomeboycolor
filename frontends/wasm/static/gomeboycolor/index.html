@@ -202,6 +202,12 @@
 								</svg>
 								Save
 							</button>
+							<button type="button" id="reload" class="handheld-button">
+								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+									<path d="M13.5 6a5.75 5.75 0 1 0 .1 4M13.5 2v4.5H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+								Reload
+							</button>
 							<button type="button" id="stop" class="handheld-button" aria-haspopup="dialog">
 								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
 									<rect x="3" y="3" width="10" height="10" rx="1" fill="currentColor" />
@@ -397,6 +403,7 @@
 			const chooseROMButton = document.getElementById("files-label");
 			const sessionActions = document.getElementById("session-actions");
 			const saveButton = document.getElementById("save");
+			const reloadButton = document.getElementById("reload");
 			const stopButton = document.getElementById("stop");
 			const stopConfirmation = document.getElementById("stop-confirmation");
 			const saveStatus = document.getElementById("save-status");
@@ -420,6 +427,7 @@
 			);
 			romInput.addEventListener("change", handleFileSelect(run));
 			saveButton.addEventListener("click", () => requestSnapshot("save"));
+			reloadButton.addEventListener("click", () => reloadLatestSnapshot());
 			stopButton.addEventListener("click", () => {
 				gameControls.setEnabled(false);
 				stopConfirmation.returnValue = "";
@@ -503,6 +511,16 @@
 					case "snapshot-failed":
 						finishSnapshot("Could not save the snapshot: " + msg[1]);
 						break;
+					case "reload-result":
+						if (msg[1]) {
+							finishSnapshot("Could not reload the snapshot: " + msg[1]);
+						} else {
+							gameControls.releaseAll();
+							gameAudio.resetQueue();
+							finishSnapshot("Reloaded latest save.");
+						}
+						canvas.focus({preventScroll: true});
+						break;
 					case "frame-rate-report":
 						handleFrameRateReport(msg[1])
 						break;
@@ -564,6 +582,26 @@
 				}
 			}
 
+			async function reloadLatestSnapshot() {
+				const worker = emulatorWorker;
+				if (!worker || sessionActions.hidden || snapshotAction) return;
+
+				setSnapshotAction("reload");
+				try {
+					const [latest] = await readSnapshots(romHash);
+					if (worker !== emulatorWorker) return;
+					if (!latest) {
+						finishSnapshot("No saved session to reload.");
+						return;
+					}
+					worker.postMessage(["reload", latest.data], [latest.data.buffer]);
+				} catch (error) {
+					if (worker === emulatorWorker) {
+						finishSnapshot("Could not reload the snapshot: " + error.message);
+					}
+				}
+			}
+
 			async function persistSnapshot(worker, romHash, snapshot) {
 				try {
 					const preview = await savePreview();
@@ -586,9 +624,7 @@
 				if (snapshotAction === "stop") {
 					handleStop();
 				} else {
-					snapshotAction = null;
-					saveButton.disabled = false;
-					stopButton.disabled = false;
+					setSnapshotAction(null);
 				}
 			}
 
@@ -665,11 +701,9 @@
 				romHash = "";
 				frameAvailable = false;
 
-				snapshotAction = null;
+				setSnapshotAction(null);
 				supportsLiveSave = false;
 				sessionActions.hidden = true;
-				saveButton.disabled = false;
-				stopButton.disabled = false;
 				chooseROMButton.hidden = false;
 				chooseROMButton.textContent = "Choose ROM";
 				chooseROMButton.disabled = false;
@@ -690,15 +724,20 @@
 
 			}
 
+			function setSnapshotAction(action) {
+				snapshotAction = action;
+				for (const button of sessionActions.querySelectorAll("button")) {
+					button.disabled = action !== null;
+				}
+			}
+
 			function requestSnapshot(action) {
 				if (!emulatorWorker || sessionActions.hidden || snapshotAction) return;
 				if (action === "save" && !supportsLiveSave) {
 					showToast("This emulator build cannot save during play. Use Stop → Yes to save, then reload the page.");
 					return;
 				}
-				snapshotAction = action;
-				saveButton.disabled = true;
-				stopButton.disabled = true;
+				setSnapshotAction(action);
 				if (action === "stop") {
 					gameControls.setEnabled(false);
 					gameAudio.close();
