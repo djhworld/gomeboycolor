@@ -101,6 +101,12 @@
 	height: .875rem;
 }
 
+@media (max-width: 380px) {
+	.session-icon {
+		display: none;
+	}
+}
+
 .handheld-button {
 	min-width: 2.75rem;
 	min-height: 2.75rem;

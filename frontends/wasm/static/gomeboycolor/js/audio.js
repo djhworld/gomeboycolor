@@ -2,6 +2,7 @@ class GameAudio {
     context = null;
     format = null;
     nextTime = 0;
+    sources = new Set();
 
     open() {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -51,14 +52,24 @@ class GameAudio {
         source.playbackRate.value = playbackRate;
         source.connect(context.destination);
         source.start(this.nextTime);
+        this.sources.add(source);
+        source.onended = () => this.sources.delete(source);
         this.nextTime += buffer.duration / playbackRate;
     }
 
+    resetQueue() {
+        for (const source of this.sources) {
+            source.stop();
+        }
+        this.sources.clear();
+        this.nextTime = 0;
+    }
+
     close() {
+        this.resetQueue();
         const context = this.context;
         this.context = null;
         this.format = null;
-        this.nextTime = 0;
         if (context && context.state !== "closed") {
             context.close().catch(error => console.warn("Could not close audio", error));
         }

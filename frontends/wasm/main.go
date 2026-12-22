@@ -100,6 +100,12 @@ func runEmulator() {
 			case <-ioHandler.saveRequests:
 				// Capture state on the emulation goroutine between frames.
 				saveSnapshot(emulator)
+			case snapshot := <-ioHandler.reloadRequests:
+				err := loadSnapshot(emulator, snapshot)
+				if err == nil {
+					ioHandler.KeyHandler.ReleaseAll()
+				}
+				webworker.SendReloadResult(err)
 			default:
 			}
 			now := time.Now()
