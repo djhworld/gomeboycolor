@@ -311,6 +311,11 @@
 			height: max(25rem, 100dvh);
 			margin-inline: -15px; /* Bootstrap container gutters */
 			padding: .5rem clamp(.75rem, 4vw, 1.25rem);
+			/* Leave more room below the controls as the visible viewport grows. */
+			padding-bottom: max(
+				clamp(.5rem, calc(10dvh - 2rem), 3rem),
+				calc(env(safe-area-inset-bottom, 0px) + .5rem)
+			);
 			border-radius: var(--case-radius);
 			background: var(--case);
 			color: var(--ink);
