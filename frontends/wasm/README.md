@@ -52,8 +52,10 @@ Click **Save** during play or choose **Yes** when **Stop** asks whether to save.
 The browser keeps the five most recent saves per ROM in this site's IndexedDB.
 Each save can show a preview of the last frame displayed during the session.
 
-Click **Reload** during play to immediately return to the newest save for the
-current ROM, discarding unsaved progress. The save history stays as it was.
+Click **Reload** during play to return to your current checkpoint and discard
+unsaved progress. The save you resumed from is your checkpoint until you save
+again. If you start a new game and haven’t saved yet, the first reload uses
+the newest existing save for that ROM.
 
 Choose the same ROM again to see its saved sessions, with the latest selected.
 You can continue from an older save, start a new game, or delete an individual

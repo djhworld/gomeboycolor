@@ -438,12 +438,15 @@
 			const saveStatus = document.getElementById("save-status");
 			let toastTimeout;
 			let snapshotAction = null;
+			let checkpoint = null;
+			let pendingRestore = null;
 			let supportsLiveSave = false;
 			const savePicker = new SavePicker(
 				document.getElementById("save-picker"),
 				{
 					isColorModeEnabled: () => document.getElementById("colorMode").checked,
 					onPlay(snapshot) {
+						pendingRestore = snapshot;
 						if (gameAudio.context) gameAudio.open();
 						emulatorWorker.postMessage(["start", {snapshot}]);
 					},
@@ -457,7 +460,7 @@
 			);
 			romInput.addEventListener("change", handleFileSelect(run));
 			saveButton.addEventListener("click", () => requestSnapshot("save"));
-			reloadButton.addEventListener("click", () => reloadLatestSnapshot());
+			reloadButton.addEventListener("click", reloadCheckpoint);
 			stopButton.addEventListener("click", () => {
 				gameControls.setEnabled(false);
 				stopConfirmation.returnValue = "";
@@ -527,9 +530,12 @@
 						failSession(msg[1]);
 						break;
 					case "restore-failed":
+						pendingRestore = null;
 						savePicker.restoreFailed(msg[1]);
 						break;
 					case "start-ok":
+						checkpoint = msg[1] ? pendingRestore : null;
+						pendingRestore = null;
 						handleStart();
 						if (msg[1]) {
 							showToast("Resumed saved session.");
@@ -545,10 +551,12 @@
 						if (msg[1]) {
 							finishSnapshot("Could not reload the snapshot: " + msg[1]);
 						} else {
+							checkpoint = pendingRestore;
 							gameControls.releaseAll();
 							gameAudio.resetQueue();
-							finishSnapshot("Reloaded latest save.");
+							finishSnapshot("Reloaded checkpoint.");
 						}
+						pendingRestore = null;
 						canvas.focus({preventScroll: true});
 						break;
 					case "frame-rate-report":
@@ -612,21 +620,24 @@
 				}
 			}
 
-			async function reloadLatestSnapshot() {
+			async function reloadCheckpoint() {
 				const worker = emulatorWorker;
 				if (!worker || sessionActions.hidden || snapshotAction) return;
 
 				setSnapshotAction("reload");
 				try {
-					const [latest] = await readSnapshots(romHash);
+					const snapshot = checkpoint ?? (await readSnapshots(romHash))[0]?.data;
 					if (worker !== emulatorWorker) return;
-					if (!latest) {
+					if (!snapshot) {
 						finishSnapshot("No saved session to reload.");
 						return;
 					}
-					worker.postMessage(["reload", latest.data], [latest.data.buffer]);
+					pendingRestore = snapshot;
+					// Keep the bytes available for subsequent reloads.
+					worker.postMessage(["reload", snapshot]);
 				} catch (error) {
 					if (worker === emulatorWorker) {
+						pendingRestore = null;
 						finishSnapshot("Could not reload the snapshot: " + error.message);
 					}
 				}
@@ -638,6 +649,7 @@
 					if (worker !== emulatorWorker) return;
 					await writeSnapshot(romHash, snapshot, preview, colorHardware);
 					if (worker === emulatorWorker) {
+						checkpoint = snapshot;
 						finishSnapshot(snapshotAction === "stop"
 							? "Session saved. Choose this ROM again to see your saves."
 							: "Session saved.");
@@ -732,6 +744,8 @@
 				frameAvailable = false;
 
 				setSnapshotAction(null);
+				checkpoint = null;
+				pendingRestore = null;
 				supportsLiveSave = false;
 				sessionActions.hidden = true;
 				chooseROMButton.hidden = false;
