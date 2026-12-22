@@ -65,6 +65,37 @@ func takeState(t *testing.T, emulator *GomeboyColor) []byte {
 	return output.Bytes()
 }
 
+func TestColorHardwareFromRestoredState(t *testing.T) {
+	rom := stateTestROM()
+	rom[0x143] = 0 // The GPU uses monochrome rendering on either hardware mode.
+	for _, tt := range []struct {
+		name      string
+		skipBoot  bool
+		colorMode bool
+	}{
+		{name: "Color during boot", colorMode: true},
+		{name: "Non-color during boot"},
+		{name: "Color with monochrome cartridge", skipBoot: true, colorMode: true},
+		{name: "Non-color after boot", skipBoot: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			original, _ := newStateTestEmulator(t, rom, tt.skipBoot)
+			original.config.ColorMode = tt.colorMode
+			original.setupBoot()
+
+			restored, _ := newStateTestEmulator(t, rom, tt.skipBoot)
+			restored.config.ColorMode = !tt.colorMode
+			restored.setupBoot()
+			if err := restored.LoadState(bytes.NewReader(takeState(t, original))); err != nil {
+				t.Fatal(err)
+			}
+			if got := restored.ColorHardware(); got != tt.colorMode {
+				t.Errorf("restored ColorHardware() = %t, want %t", got, tt.colorMode)
+			}
+		})
+	}
+}
+
 func TestJSONStateContinuesVideoAudioAndDMA(t *testing.T) {
 	rom := stateTestROM()
 	original, originalFrames := newStateTestEmulator(t, rom, true)

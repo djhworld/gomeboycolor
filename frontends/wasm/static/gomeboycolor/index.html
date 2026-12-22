@@ -122,6 +122,27 @@
 			cursor: pointer;
 		}
 
+		.save-details {
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+
+		.save-mode {
+			display: inline-block;
+			max-width: 100%;
+			margin-top: .2rem;
+			padding: .1rem .45rem;
+			border-radius: .75rem;
+			background: #494650;
+			color: #f5f0ff;
+			font-size: .75rem;
+		}
+
+		.save-mode-color {
+			background: #1d5139;
+			color: #d7ffe5;
+		}
+
 		#save-list strong { display: block; }
 		#save-list input { accent-color: #ab8ff1; }
 		.save-age, .save-timestamp { display: block; }
@@ -348,6 +369,14 @@
 					<button id="delete-save" type="button" class="btn btn-danger">Delete save</button>
 				</div>
 			</div>
+			<div id="color-mode-warning" hidden>
+				<h2 id="color-mode-warning-title">Resume in Color mode?</h2>
+				<p id="color-mode-warning-description">This save will run in Color mode. The unchecked Color Mode setting will be ignored for this session.</p>
+				<div class="save-actions">
+					<button id="cancel-color-override" type="button" class="btn btn-outline-light">Cancel</button>
+					<button id="continue-color-override" type="button" class="btn btn-primary">Continue</button>
+				</div>
+			</div>
 		</dialog>
 		<dialog id="stop-confirmation" class="save-dialog" aria-labelledby="stop-confirmation-title">
 			<h2 id="stop-confirmation-title">Save before stopping?</h2>
@@ -413,13 +442,14 @@
 			const savePicker = new SavePicker(
 				document.getElementById("save-picker"),
 				{
+					isColorModeEnabled: () => document.getElementById("colorMode").checked,
 					onPlay(snapshot) {
 						if (gameAudio.context) gameAudio.open();
 						emulatorWorker.postMessage(["start", {snapshot}]);
 					},
 					async onDelete(id) {
 						const worker = emulatorWorker;
-						const saves = await deleteSnapshot(romHash, id);
+						const saves = await withSnapshotModes(await deleteSnapshot(romHash, id));
 						return worker === emulatorWorker ? saves : null;
 					},
 					onCancel: handleStop
@@ -506,7 +536,7 @@
 						}
 						break;
 					case "snapshot":
-						persistSnapshot(emulatorWorker, romHash, msg[1]);
+						persistSnapshot(emulatorWorker, romHash, msg[1], msg[2]);
 						break;
 					case "snapshot-failed":
 						finishSnapshot("Could not save the snapshot: " + msg[1]);
@@ -568,7 +598,7 @@
 
 			async function chooseSnapshot(worker, romHash, gameID) {
 				try {
-					const saves = await readSnapshots(romHash);
+					const saves = await withSnapshotModes(await readSnapshots(romHash));
 					if (worker !== emulatorWorker) return;
 					if (saves.length) {
 						savePicker.show(ROM_NAME, saves);
@@ -602,11 +632,11 @@
 				}
 			}
 
-			async function persistSnapshot(worker, romHash, snapshot) {
+			async function persistSnapshot(worker, romHash, snapshot, colorHardware) {
 				try {
 					const preview = await savePreview();
 					if (worker !== emulatorWorker) return;
-					await writeSnapshot(romHash, snapshot, preview);
+					await writeSnapshot(romHash, snapshot, preview, colorHardware);
 					if (worker === emulatorWorker) {
 						finishSnapshot(snapshotAction === "stop"
 							? "Session saved. Choose this ROM again to see your saves."

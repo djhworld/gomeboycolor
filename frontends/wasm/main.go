@@ -150,7 +150,7 @@ func saveSnapshot(emulator *gbc.GomeboyColor) {
 		webworker.SendSnapshotFailed(err)
 		return
 	}
-	webworker.SendSnapshot(data.Bytes())
+	webworker.SendSnapshot(data.Bytes(), emulator.ColorHardware())
 }
 
 func listenForSetup(emulatorSetup *EmulatorSetup) (<-chan js.Value, func()) {
