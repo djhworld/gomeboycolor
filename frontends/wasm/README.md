@@ -8,7 +8,7 @@ This repository is the frontend for running the emulator in a browser, by compil
 
 A blog post about this version can be found here https://djhworld.github.io/post/2018/09/21/i-ported-my-gameboy-color-emulator-to-webassembly/
 
-![mario tennis](https://github.com/djhworld/gomeboycolor-wasm/raw/master/images/mariotennis.png)
+![Super Mario Bros. Deluxe gameplay on the WASM handheld with Save and Stop buttons below the screen](images/super-mario-bros-deluxe.png)
 
 You are welcome to visit the github page for this project by [clicking here](http://djhworld.github.io/gomeboycolor)
 
