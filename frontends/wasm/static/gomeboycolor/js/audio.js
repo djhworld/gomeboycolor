@@ -154,7 +154,7 @@ class GameAudio {
             tone.frequency.setValueAtTime(660, start);
             tone.frequency.exponentialRampToValueAtTime(880, start + 0.05);
             volume.gain.setValueAtTime(0, start);
-            volume.gain.linearRampToValueAtTime(0.05, start + 0.01);
+            volume.gain.linearRampToValueAtTime(0.075, start + 0.01);
             volume.gain.exponentialRampToValueAtTime(0.001, end);
             tone.connect(volume);
             volume.connect(context.destination);
