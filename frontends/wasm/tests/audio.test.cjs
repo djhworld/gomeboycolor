@@ -153,3 +153,26 @@ test("a frozen audio clock offers recovery, but a stopped or muted session stays
     assert.equal(audio.context, null);
     assert.equal(button.hidden, true);
 });
+
+test("clearing PCM during save reload leaves stalled audio recoverable", () => {
+    const {audio, button, checkClock} = setup();
+    audio.open();
+    audio.configure([48000, 1]);
+    const frozen = audio.context;
+    const pcm = new Uint8Array(4);
+    audio.play(pcm, 1001);
+    assert.equal(frozen.sources.length, 1);
+
+    audio.resetQueue();
+    assert.equal(frozen.sources[0].stopped, true);
+    checkClock();
+    assert.equal(button.hidden, false);
+
+    audio.resetQueue();
+    audio.play(pcm, 1002);
+    assert.equal(frozen.sources.length, 1);
+    button.dispatchEvent(new Event("click"));
+    audio.play(pcm, 1003);
+    assert.equal(audio.context.sources.length, 1);
+    assert.equal(button.hidden, true);
+});

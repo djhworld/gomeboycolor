@@ -1,10 +1,13 @@
 class SavePicker {
-    constructor(dialog, {onPlay, onDelete, onCancel}) {
+    constructor(dialog, {isColorModeEnabled, onPlay, onDelete, onCancel}) {
         this.dialog = dialog;
         this.options = dialog.querySelector("#save-options");
         this.confirmation = dialog.querySelector("#delete-save-confirmation");
+        this.colorWarning = dialog.querySelector("#color-mode-warning");
+        this.cancelColorOverride = this.colorWarning.querySelector("#cancel-color-override");
         this.saves = null;
         this.deleteTarget = null;
+        this.colorOverrideSave = null;
         this.previewURLs = [];
         this.onPlay = onPlay;
         this.onDelete = onDelete;
@@ -20,9 +23,19 @@ class SavePicker {
         dialog.querySelector("form").addEventListener("submit", event => {
             event.preventDefault();
             const save = this.saves.find(item => item.id === this.selectedID());
-            if (save) this.play(save);
+            if (save?.colorHardware === true && !isColorModeEnabled()) {
+                this.warnAboutColorMode(save);
+            } else if (save) {
+                this.play(save);
+            }
         });
         this.fresh.addEventListener("click", () => this.play(null));
+        this.cancelColorOverride.addEventListener("click", () => this.cancelColorWarning());
+        this.colorWarning.querySelector("#continue-color-override").addEventListener("click", () => {
+            const save = this.colorOverrideSave;
+            this.showOptions();
+            this.play(save);
+        });
         dialog.querySelector("#cancel-save-picker").addEventListener("click", onCancel);
         dialog.addEventListener("keydown", event => {
             if (event.key === "Escape") {
@@ -90,6 +103,7 @@ class SavePicker {
             radio.checked = save.id === selection;
 
             const details = document.createElement("span");
+            details.className = "save-details";
             if (index === 0) {
                 const latest = document.createElement("strong");
                 latest.textContent = "Latest save";
@@ -107,7 +121,15 @@ class SavePicker {
                 timestamp.textContent = label;
                 date.append(age, timestamp);
             }
-            details.append(date);
+            const mode = document.createElement("span");
+            mode.className = "save-mode";
+            if (save.colorHardware === true) {
+                mode.classList.add("save-mode-color");
+                mode.textContent = "Color";
+            } else {
+                mode.textContent = save.colorHardware === false ? "Non-color" : "Mode unavailable";
+            }
+            details.append(date, mode);
             choice.append(radio);
             if (showPreviews) {
                 if (save.preview instanceof Blob) {
@@ -195,11 +217,27 @@ class SavePicker {
         this.confirmation.querySelector("#keep-save").focus();
     }
 
+    warnAboutColorMode(save) {
+        this.colorOverrideSave = save;
+        this.dialog.setAttribute("aria-labelledby", "color-mode-warning-title");
+        this.dialog.setAttribute("aria-describedby", "color-mode-warning-description");
+        this.options.hidden = true;
+        this.colorWarning.hidden = false;
+        this.cancelColorOverride.focus();
+    }
+
+    cancelColorWarning() {
+        this.showOptions();
+        this.resume.focus();
+    }
+
     showOptions() {
         this.deleteTarget = null;
+        this.colorOverrideSave = null;
         this.dialog.setAttribute("aria-labelledby", "save-picker-title");
         this.dialog.setAttribute("aria-describedby", "save-rom-name");
         this.confirmation.hidden = true;
+        this.colorWarning.hidden = true;
         this.options.hidden = false;
     }
 
@@ -210,7 +248,9 @@ class SavePicker {
     }
 
     cancel() {
-        if (this.deleteTarget) {
+        if (this.colorOverrideSave) {
+            this.cancelColorWarning();
+        } else if (this.deleteTarget) {
             this.cancelDeletion();
         } else if (!this.controls.disabled) {
             this.onCancel();

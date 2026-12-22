@@ -48,9 +48,12 @@ choose a different port.
 
 See [here](https://github.com/djhworld/gomeboycolor#features)
 
-Click **Stop** before leaving and wait for the saved confirmation. The browser
-keeps the five most recent sessions per ROM in this site's IndexedDB. Each
-save can show a preview of the last frame displayed during the session.
+Click **Save** during play or choose **Yes** when **Stop** asks whether to save.
+The browser keeps the five most recent saves per ROM in this site's IndexedDB.
+Each save can show a preview of the last frame displayed during the session.
+
+Click **Reload** during play to immediately return to the newest save for the
+current ROM, discarding unsaved progress. The save history stays as it was.
 
 Choose the same ROM again to see its saved sessions, with the latest selected.
 You can continue from an older save, start a new game, or delete an individual

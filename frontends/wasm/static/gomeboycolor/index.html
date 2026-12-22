@@ -122,6 +122,27 @@
 			cursor: pointer;
 		}
 
+		.save-details {
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+
+		.save-mode {
+			display: inline-block;
+			max-width: 100%;
+			margin-top: .2rem;
+			padding: .1rem .45rem;
+			border-radius: .75rem;
+			background: #494650;
+			color: #f5f0ff;
+			font-size: .75rem;
+		}
+
+		.save-mode-color {
+			background: #1d5139;
+			color: #d7ffe5;
+		}
+
 		#save-list strong { display: block; }
 		#save-list input { accent-color: #ab8ff1; }
 		.save-age, .save-timestamp { display: block; }
@@ -201,6 +222,12 @@
 									<path d="M2 2h9l3 3v9H2z M5 2v4h6V2 M5 14V9h6v5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
 								</svg>
 								Save
+							</button>
+							<button type="button" id="reload" class="handheld-button">
+								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+									<path d="M13.5 6a5.75 5.75 0 1 0 .1 4M13.5 2v4.5H9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+								Reload
 							</button>
 							<button type="button" id="stop" class="handheld-button" aria-haspopup="dialog">
 								<svg class="session-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -343,6 +370,14 @@
 					<button id="delete-save" type="button" class="btn btn-danger">Delete save</button>
 				</div>
 			</div>
+			<div id="color-mode-warning" hidden>
+				<h2 id="color-mode-warning-title">Resume in Color mode?</h2>
+				<p id="color-mode-warning-description">This save will run in Color mode. The unchecked Color Mode setting will be ignored for this session.</p>
+				<div class="save-actions">
+					<button id="cancel-color-override" type="button" class="btn btn-outline-light">Cancel</button>
+					<button id="continue-color-override" type="button" class="btn btn-primary">Continue</button>
+				</div>
+			</div>
 		</dialog>
 		<dialog id="stop-confirmation" class="save-dialog" aria-labelledby="stop-confirmation-title">
 			<h2 id="stop-confirmation-title">Save before stopping?</h2>
@@ -398,6 +433,7 @@
 			const chooseROMButton = document.getElementById("files-label");
 			const sessionActions = document.getElementById("session-actions");
 			const saveButton = document.getElementById("save");
+			const reloadButton = document.getElementById("reload");
 			const stopButton = document.getElementById("stop");
 			const stopConfirmation = document.getElementById("stop-confirmation");
 			const saveStatus = document.getElementById("save-status");
@@ -407,13 +443,14 @@
 			const savePicker = new SavePicker(
 				document.getElementById("save-picker"),
 				{
+					isColorModeEnabled: () => document.getElementById("colorMode").checked,
 					onPlay(snapshot) {
 						if (gameAudio.context) gameAudio.open();
 						emulatorWorker.postMessage(["start", {snapshot}]);
 					},
 					async onDelete(id) {
 						const worker = emulatorWorker;
-						const saves = await deleteSnapshot(romHash, id);
+						const saves = await withSnapshotModes(await deleteSnapshot(romHash, id));
 						return worker === emulatorWorker ? saves : null;
 					},
 					onCancel: handleStop
@@ -421,6 +458,7 @@
 			);
 			romInput.addEventListener("change", handleFileSelect(run));
 			saveButton.addEventListener("click", () => requestSnapshot("save"));
+			reloadButton.addEventListener("click", () => reloadLatestSnapshot());
 			stopButton.addEventListener("click", () => {
 				gameControls.setEnabled(false);
 				stopConfirmation.returnValue = "";
@@ -499,10 +537,20 @@
 						}
 						break;
 					case "snapshot":
-						persistSnapshot(emulatorWorker, romHash, msg[1]);
+						persistSnapshot(emulatorWorker, romHash, msg[1], msg[2]);
 						break;
 					case "snapshot-failed":
 						finishSnapshot("Could not save the snapshot: " + msg[1]);
+						break;
+					case "reload-result":
+						if (msg[1]) {
+							finishSnapshot("Could not reload the snapshot: " + msg[1]);
+						} else {
+							gameControls.releaseAll();
+							gameAudio.resetQueue();
+							finishSnapshot("Reloaded latest save.");
+						}
+						canvas.focus({preventScroll: true});
 						break;
 					case "frame-rate-report":
 						handleFrameRateReport(msg[1])
@@ -551,7 +599,7 @@
 
 			async function chooseSnapshot(worker, romHash, gameID) {
 				try {
-					const saves = await readSnapshots(romHash);
+					const saves = await withSnapshotModes(await readSnapshots(romHash));
 					if (worker !== emulatorWorker) return;
 					if (saves.length) {
 						savePicker.show(ROM_NAME, saves);
@@ -565,11 +613,31 @@
 				}
 			}
 
-			async function persistSnapshot(worker, romHash, snapshot) {
+			async function reloadLatestSnapshot() {
+				const worker = emulatorWorker;
+				if (!worker || sessionActions.hidden || snapshotAction) return;
+
+				setSnapshotAction("reload");
+				try {
+					const [latest] = await readSnapshots(romHash);
+					if (worker !== emulatorWorker) return;
+					if (!latest) {
+						finishSnapshot("No saved session to reload.");
+						return;
+					}
+					worker.postMessage(["reload", latest.data], [latest.data.buffer]);
+				} catch (error) {
+					if (worker === emulatorWorker) {
+						finishSnapshot("Could not reload the snapshot: " + error.message);
+					}
+				}
+			}
+
+			async function persistSnapshot(worker, romHash, snapshot, colorHardware) {
 				try {
 					const preview = await savePreview();
 					if (worker !== emulatorWorker) return;
-					await writeSnapshot(romHash, snapshot, preview);
+					await writeSnapshot(romHash, snapshot, preview, colorHardware);
 					if (worker === emulatorWorker) {
 						finishSnapshot(snapshotAction === "stop"
 							? "Session saved. Choose this ROM again to see your saves."
@@ -587,9 +655,7 @@
 				if (snapshotAction === "stop") {
 					handleStop();
 				} else {
-					snapshotAction = null;
-					saveButton.disabled = false;
-					stopButton.disabled = false;
+					setSnapshotAction(null);
 				}
 			}
 
@@ -666,11 +732,9 @@
 				romHash = "";
 				frameAvailable = false;
 
-				snapshotAction = null;
+				setSnapshotAction(null);
 				supportsLiveSave = false;
 				sessionActions.hidden = true;
-				saveButton.disabled = false;
-				stopButton.disabled = false;
 				chooseROMButton.hidden = false;
 				chooseROMButton.textContent = "Choose ROM";
 				chooseROMButton.disabled = false;
@@ -691,15 +755,20 @@
 
 			}
 
+			function setSnapshotAction(action) {
+				snapshotAction = action;
+				for (const button of sessionActions.querySelectorAll("button")) {
+					button.disabled = action !== null;
+				}
+			}
+
 			function requestSnapshot(action) {
 				if (!emulatorWorker || sessionActions.hidden || snapshotAction) return;
 				if (action === "save" && !supportsLiveSave) {
 					showToast("This emulator build cannot save during play. Use Stop → Yes to save, then reload the page.");
 					return;
 				}
-				snapshotAction = action;
-				saveButton.disabled = true;
-				stopButton.disabled = true;
+				setSnapshotAction(action);
 				if (action === "stop") {
 					gameControls.setEnabled(false);
 					gameAudio.close();

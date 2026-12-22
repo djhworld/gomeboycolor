@@ -19,7 +19,7 @@ class GameAudio {
         });
 
         document.addEventListener("visibilitychange", () => {
-            this.resetQueue();
+            this.resetPlayback();
             this.updateResumeButton();
             this.resume();
         });
@@ -36,7 +36,7 @@ class GameAudio {
                 this.context = context;
                 context.addEventListener("statechange", () => {
                     if (context !== this.context) return;
-                    this.resetQueue();
+                    this.resetPlayback();
                     this.updateResumeButton();
                     this.checkClock();
                 });
@@ -84,15 +84,19 @@ class GameAudio {
         this.resumeButton.hidden = !this.format || document.hidden || playing;
     }
 
-    resetQueue() {
+    resetPlayback() {
         clearTimeout(this.clockCheck);
+        this.stalledAt = null;
+        this.resetQueue();
+    }
+
+    resetQueue() {
         for (const source of this.sources) {
             source.disconnect();
             source.stop();
         }
         this.sources.clear();
         this.nextTime = 0;
-        this.stalledAt = null;
         this.discardBefore = performance.timeOrigin + performance.now();
     }
 
@@ -144,7 +148,7 @@ class GameAudio {
     }
 
     closeContext() {
-        this.resetQueue();
+        this.resetPlayback();
         const context = this.context;
         this.context = null;
         if (context && context.state !== "closed") {
