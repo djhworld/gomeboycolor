@@ -5,8 +5,10 @@ if (!WebAssembly.instantiateStreaming) { // polyfill
     };
 }
 
-importScripts('wasm_exec.js');
-const GOMEBOY_COLOR_WASM = "../wasm/gbc.wasm";
+// Keep the worker, Go runtime shim, and emulator on the same cache version.
+const buildQuery = self.location.search;
+importScripts('wasm_exec.js' + buildQuery);
+const GOMEBOY_COLOR_WASM = "../wasm/gbc.wasm" + buildQuery;
 
 const go = new Go();
 let mod, inst;

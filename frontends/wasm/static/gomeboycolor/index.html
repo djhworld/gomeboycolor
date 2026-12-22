@@ -402,6 +402,7 @@
 			const saveStatus = document.getElementById("save-status");
 			let toastTimeout;
 			let snapshotAction = null;
+			let supportsLiveSave = false;
 			const savePicker = new SavePicker(
 				document.getElementById("save-picker"),
 				{
@@ -455,7 +456,7 @@
 				showToast("");
 
 				console.log("Loading worker....");
-				emulatorWorker = new Worker('js/worker.js');
+				emulatorWorker = new Worker('js/worker.js?v=__WASM_BUILD_ID__');
 				emulatorWorker.onmessage = onMessageHandler;
 				emulatorWorker.onerror = event => failSession(event.message || "The emulator worker failed.");
 				try {
@@ -480,6 +481,7 @@
 						break;
 					case "init-ok":
 						romHash = msg[1].romHash;
+						supportsLiveSave = msg[1].supportsLiveSave === true;
 						chooseSnapshot(emulatorWorker, romHash, msg[1].gameID);
 						break;
 					case "init-failed":
@@ -664,6 +666,7 @@
 				frameAvailable = false;
 
 				snapshotAction = null;
+				supportsLiveSave = false;
 				sessionActions.hidden = true;
 				saveButton.disabled = false;
 				stopButton.disabled = false;
@@ -689,6 +692,10 @@
 
 			function requestSnapshot(action) {
 				if (!emulatorWorker || sessionActions.hidden || snapshotAction) return;
+				if (action === "save" && !supportsLiveSave) {
+					showToast("This emulator build cannot save during play. Use Stop → Yes to save, then reload the page.");
+					return;
+				}
 				snapshotAction = action;
 				saveButton.disabled = true;
 				stopButton.disabled = true;

@@ -14,7 +14,11 @@ func SendLaunchOK() {
 }
 
 func SendInitOK(romHash, gameID string) {
-	postMessage("init-ok", map[string]any{"romHash": romHash, "gameID": gameID})
+	postMessage("init-ok", map[string]any{
+		"romHash":          romHash,
+		"gameID":           gameID,
+		"supportsLiveSave": true,
+	})
 }
 
 func SendInitFailed(err error) {
