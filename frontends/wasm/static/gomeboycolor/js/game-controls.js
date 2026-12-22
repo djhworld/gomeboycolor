@@ -14,6 +14,10 @@ class GameControls {
 		this.sources = new Map();
 		this.pressed = new Set();
 
+		// iOS can start text selection even when pointerdown is canceled.
+		controls.addEventListener("touchstart", event => {
+			if (event.target.closest(".d-pad, [data-game-key]")) event.preventDefault();
+		}, {passive: false});
 		controls.addEventListener("pointerdown", event => this.pointerDown(event));
 		this.dPad.addEventListener("pointermove", event => {
 			const source = `pointer:${event.pointerId}`;

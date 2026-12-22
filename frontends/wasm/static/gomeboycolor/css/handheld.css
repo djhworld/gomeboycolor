@@ -1,15 +1,22 @@
-.handheld {
+.play-area {
 	--case: #472981;
+	--case-radius: 1.25rem 1.25rem 3.5rem 1.25rem;
 	--ink: #f6edff;
+}
+
+.handheld {
 	width: 100%;
 	max-width: 31rem;
 	margin: .75rem auto 0;
 	padding: clamp(.75rem, 4vw, 1.5rem);
 	border: 1px solid #3b216e;
-	border-radius: 1.25rem 1.25rem 3.5rem 1.25rem;
+	border-radius: var(--case-radius);
 	background: var(--case);
 	color: var(--ink);
 	box-shadow: inset 0 1px 0 #ffffff66, inset 0 -5px 0 #351c66, 0 8px 22px #30204340;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
 }
 
 .handheld-display {
@@ -79,9 +86,6 @@
 .game-controls button,
 .d-pad {
 	touch-action: none;
-	user-select: none;
-	-webkit-user-select: none;
-	-webkit-touch-callout: none;
 }
 
 .game-controls button {
@@ -184,6 +188,120 @@
 .system-buttons button.is-pressed {
 	box-shadow: inset 0 3px 0 #24102070;
 	transform: translateY(2px);
+}
+
+@media (orientation: portrait) and (max-width: 575px) {
+	@supports (height: 100dvh) {
+		.play-area {
+			display: grid;
+			grid-template-rows: minmax(0, 1fr) auto;
+			gap: .5rem;
+			height: max(25rem, 100dvh);
+			margin-inline: -15px; /* Bootstrap container gutters */
+			padding: .5rem clamp(.75rem, 4vw, 1.25rem);
+			border-radius: var(--case-radius);
+			background: var(--case);
+			color: var(--ink);
+		}
+
+		.play-area .handheld {
+			display: grid;
+			grid-template-rows: minmax(0, 1fr) auto;
+			max-width: none;
+			margin: 0;
+			padding: 0;
+			border: 0;
+			background: none;
+			box-shadow: none;
+		}
+
+		.handheld-display,
+		.screen-bezel {
+			display: grid;
+			grid-template-rows: minmax(0, 1fr) auto;
+			min-height: 0;
+		}
+
+		.handheld-display {
+			align-self: start;
+			max-height: 100%;
+		}
+
+		#screen {
+			max-height: 100%;
+			background: transparent;
+			object-fit: contain;
+		}
+
+		.game-controls {
+			--direction-size: clamp(2.75rem, 12vw, 3.5rem);
+			row-gap: clamp(.25rem, calc((100dvh - 650px) * .16), 2.5rem);
+		}
+
+		.play-area .emulator-actions {
+			margin-top: 0;
+		}
+
+		.emulator-actions .btn {
+			min-height: 2.75rem;
+		}
+
+		.cartridge-slot {
+			display: inline-block;
+			padding: .25rem;
+			border-radius: .7rem;
+			background: #321d5b;
+			box-shadow: inset 0 2px 4px #21133d;
+		}
+
+		.cartridge-slot #files-label {
+			color: #28153e;
+			background: #e3c8f0;
+			border-color: #f2e0fa;
+			border-radius: .4rem .4rem .2rem .2rem;
+			box-shadow: inset 0 -3px #b38ac9;
+		}
+
+		.cartridge-slot #files-label:hover {
+			background: #eedbf7;
+		}
+
+		.cartridge-slot #files-label::before {
+			content: "";
+			display: inline-block;
+			width: 1em;
+			height: .9em;
+			margin-inline-end: .45em;
+			vertical-align: -.05em;
+			border-radius: .16em .16em .06em .06em;
+			background: linear-gradient(#38215e 68%, #8864a5 68%);
+		}
+
+		.cartridge-slot .btn:focus-visible {
+			outline: 2px solid var(--ink);
+			outline-offset: 2px;
+		}
+
+		.play-area.is-playing ~ #emulator-config,
+		.play-area.is-playing ~ footer {
+			display: none;
+		}
+
+		@media (max-height: 560px) {
+			.d-pad {
+				grid-row: 1 / 3;
+			}
+
+			.system-buttons {
+				grid-column: 2;
+				gap: .4rem;
+			}
+
+			.system-buttons button {
+				min-width: 3.75rem;
+			}
+		}
+	}
 }
 
 @media (orientation: landscape) and (max-height: 530px) {
