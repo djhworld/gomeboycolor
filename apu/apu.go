@@ -21,8 +21,9 @@ type APU struct {
 	noise  noiseChannel
 	sweep  frequencySweep
 
-	frameStep int // next step in the eight-step frame sequencer
-	frameDots int
+	frameStep   int // next step in the eight-step frame sequencer
+	frameDots   int
+	pendingDots int // elapsed dots before the next sample or sequencer tick
 
 	samplePhase int // fractional PCM frame, in units of 1/ClockRate
 	dcBias      [2]float64
@@ -44,12 +45,38 @@ func (a *APU) Reset() {
 // SetOutput connects a synchronous consumer of interleaved stereo signed PCM
 // at SampleRate. The slice is reused after the call. Set it before stepping.
 func (a *APU) SetOutput(output func([]int16)) {
+	a.flushDots()
 	a.output = output
 	a.bufferUsed = 0
 }
 
 // Step advances the APU by the same base-clock dots as the display.
 func (a *APU) Step(dots int) {
+	if dots <= 0 {
+		return
+	}
+	if dots >= frameSequencerPeriod {
+		a.flushDots()
+		a.advance(dots)
+		return
+	}
+
+	// Between these boundaries only waveform phase changes. Accumulate dots
+	// until an audible sample, a sequencer tick, or a register write needs it.
+	a.pendingDots += dots
+	if a.frameDots+a.pendingDots >= frameSequencerPeriod ||
+		a.output != nil && a.samplePhase+a.pendingDots*SampleRate >= ClockRate {
+		a.flushDots()
+	}
+}
+
+func (a *APU) flushDots() {
+	dots := a.pendingDots
+	a.pendingDots = 0
+	a.advance(dots)
+}
+
+func (a *APU) advance(dots int) {
 	for dots > 0 {
 		// Stop at each sequencer tick and sample boundary so a big step
 		// produces the same output as several small steps.

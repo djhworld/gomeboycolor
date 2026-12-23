@@ -1,6 +1,7 @@
 package apu
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/djhworld/gomeboycolor/types"
@@ -144,5 +145,41 @@ func TestSampleClock(t *testing.T) {
 	}
 	if frames := delivered + a.bufferUsed/2; frames != SampleRate {
 		t.Fatalf("one second produced %d sample frames, want %d", frames, SampleRate)
+	}
+}
+
+func TestDeferredWaveformAcrossWriteAndRestore(t *testing.T) {
+	newWave := func() *APU {
+		a := NewAPU()
+		a.SetOutput(func([]int16) {})
+		a.Write(power, 0x80)
+		a.Write(masterVolume, 0x77)
+		a.Write(panning, 0x44)
+		a.Write(0xFF1A, 0x80)
+		a.Write(0xFF1C, 0x20)
+		a.Write(0xFF1D, 0xFE)
+		a.Write(waveStart, 0x5F)
+		a.Write(0xFF1E, 0x87)
+		return a
+	}
+	eager, deferred := newWave(), newWave()
+	eager.advance(11)
+	deferred.Step(11)
+	eager.Write(waveStart, 0x10)
+	deferred.Write(waveStart, 0x10)
+	eager.advance(13)
+	deferred.Step(13)
+
+	checkpoint := deferred.Snapshot()
+	if !reflect.DeepEqual(checkpoint, eager.Snapshot()) {
+		t.Fatal("snapshot lost waveform progress before the next PCM sample")
+	}
+	// Restore over elapsed dots from the discarded timeline.
+	deferred.Step(17)
+	deferred.Restore(checkpoint)
+	eager.advance(77)
+	deferred.Step(77)
+	if !reflect.DeepEqual(deferred.Snapshot(), eager.Snapshot()) {
+		t.Fatal("restored waveform or PCM differed after the sample boundary")
 	}
 }

@@ -55,6 +55,11 @@ type sweepState struct {
 }
 
 func (a *APU) Snapshot() State {
+	// Resolve elapsed dots in a copy so snapshots keep the existing format
+	// and leave live audio state untouched.
+	snapshot := *a
+	snapshot.flushDots()
+	a = &snapshot
 	return State{
 		Registers:   a.registers,
 		WaveRAM:     a.waveRAM,
@@ -73,6 +78,7 @@ func (a *APU) Snapshot() State {
 }
 
 func (a *APU) Restore(state State) {
+	a.pendingDots = 0
 	a.registers = state.Registers
 	a.waveRAM = state.WaveRAM
 	a.powered = state.Powered
