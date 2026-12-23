@@ -80,6 +80,7 @@ func (a *APU) readStatus() byte {
 }
 
 func (a *APU) Write(addr types.Word, value byte) {
+	a.flushDots()
 	switch {
 	case addr >= waveStart && addr < waveStart+16:
 		a.waveRAM[addr-waveStart] = value

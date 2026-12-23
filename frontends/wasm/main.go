@@ -81,11 +81,17 @@ func runEmulator() {
 	removeSetupListener()
 
 	fps := emulatorSetup.config.FrameRateLock
+	var frameAudio []int16
 	if emulatorSetup.sound {
 		// Scale playback by the same ratio as the emulated frame rate.
 		playbackRate := float64(fps) * gbc.FRAME_CYCLES / apu.ClockRate
 		webworker.SendAudioFormat(apu.SampleRate, playbackRate)
-		emulator.SetAudioOutput(webworker.SendAudio)
+		// The APU reuses its PCM blocks. Collect copies for a single worker
+		// message after each emulated frame, even when the LCD is off.
+		frameAudio = make([]int16, 0, 2048)
+		emulator.SetAudioOutput(func(samples []int16) {
+			frameAudio = append(frameAudio, samples...)
+		})
 	}
 
 	// Pace emulation even when the LCD is off and no frames reach CoreIO.
@@ -114,6 +120,10 @@ func runEmulator() {
 			}
 			nextFrame = nextFrame.Add(frameInterval)
 			doFrame()
+			if len(frameAudio) > 0 {
+				webworker.SendAudio(frameAudio)
+				frameAudio = frameAudio[:0]
+			}
 		})
 	}()
 

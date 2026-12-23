@@ -62,7 +62,7 @@ func (c *Counter) setFrequency(freq *Frequency) {
 	c.ClockCounter = freq.cycles
 }
 
-//returns true when overflowed
+// returns true when overflowed
 func (c *Counter) Step(cycles int) bool {
 	c.ClockCounter -= cycles
 
@@ -99,6 +99,21 @@ func (timer *Timer) Name() string {
 }
 
 func (timer *Timer) Step(cycles int) {
+	if cycles > 0 && timer.tacRegister&0x04 == 0 && !timer.reloadPending {
+		// With TIMA idle, advance DIV directly, including any byte wrap.
+		timer.reloaded = false
+		div := timer.divCounter
+		if cycles < div.ClockCounter {
+			div.ClockCounter -= cycles
+		} else {
+			period := div.ClockFrequency.cycles
+			elapsed := cycles - div.ClockCounter
+			div.Value += byte(1 + elapsed/period)
+			div.ClockCounter = period - elapsed%period
+		}
+		return
+	}
+
 	for range cycles {
 		timer.reloaded = timer.reloadPending
 		if timer.reloadPending {
